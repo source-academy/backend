@@ -164,9 +164,11 @@ defmodule Cadet.Test.Seeds do
       _admin2cr =
         insert(:course_registration, %{user: studenta1admin2, course: course2, role: :admin})
 
+      # The types must be distinct (and are used as keys of `assessments` below): the factory's
+      # default is a random Pokemon name, and two equal names collapse two assessments into one key.
       assessment_configs = [
         insert(:assessment_config, %{course: course1, order: 1, type: "mission"}),
-        insert(:assessment_config, %{course: course1, order: 2}),
+        insert(:assessment_config, %{course: course1, order: 2, type: "side quest"}),
         insert(:assessment_config, %{
           course: course1,
           order: 3,
@@ -174,7 +176,7 @@ defmodule Cadet.Test.Seeds do
           is_manually_graded: false,
           type: "path"
         }),
-        insert(:assessment_config, %{course: course1, order: 4}),
+        insert(:assessment_config, %{course: course1, order: 4, type: "extra quest"}),
         insert(:assessment_config, %{
           course: course1,
           order: 5,
