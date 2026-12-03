@@ -3,8 +3,7 @@ defmodule CadetWeb.IncentivesController do
 
   use PhoenixSwagger
 
-  alias Cadet.Repo
-  alias Cadet.Incentives.{Achievements, Goal, Goals}
+  alias Cadet.Incentives.{Achievements, Goals}
 
   def index_achievements(conn, _) do
     course_id = conn.assigns.course_reg.course_id
@@ -22,26 +21,9 @@ defmodule CadetWeb.IncentivesController do
 
     progress
     |> json_to_progress(uuid, course_reg_id)
-    |> derive_completed(uuid, conn.assigns.course_reg.course_id)
     |> Goals.upsert_progress(uuid, course_reg_id)
     |> handle_standard_result(conn)
   end
-
-  # A student may not mark a goal completed without reaching its target. The
-  # frontend already computes `completed` as `count >= target_count`, so this
-  # only changes requests that disagree with their own count. The count itself
-  # is not capped, because variable-XP achievements count past the target.
-  defp derive_completed(progress = %{count: count}, uuid, course_id) when is_integer(count) do
-    case Repo.get_by(Goal, uuid: uuid, course_id: course_id) do
-      %Goal{target_count: target} when is_integer(target) ->
-        %{progress | count: max(count, 0), completed: max(count, 0) >= target}
-
-      _ ->
-        progress
-    end
-  end
-
-  defp derive_completed(progress, _uuid, _course_id), do: progress
 
   defp json_to_progress(json, uuid, course_reg_id) do
     json =

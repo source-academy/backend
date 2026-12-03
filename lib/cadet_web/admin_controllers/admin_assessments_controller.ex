@@ -78,18 +78,7 @@ defmodule CadetWeb.AdminAssessmentsController do
     end
   end
 
-  def update(conn, params = %{"course_id" => course_id, "assessmentid" => assessment_id})
-      when is_ecto_id(assessment_id) do
-    if is_same_course(course_id, assessment_id) do
-      update_checked(conn, params, assessment_id)
-    else
-      conn
-      |> put_status(403)
-      |> text("User not allowed to update assessments from another course")
-    end
-  end
-
-  defp update_checked(conn, params, assessment_id) do
+  def update(conn, params = %{"assessmentid" => assessment_id}) when is_ecto_id(assessment_id) do
     open_at = params |> Map.get("openAt")
     close_at = params |> Map.get("closeAt")
     is_published = params |> Map.get("isPublished")

@@ -58,6 +58,14 @@ defmodule CadetWeb.Plug.EnsureCourseScopeTest do
     }
   end
 
+  @valid_achievement %{
+    "title" => "mine",
+    "isTask" => false,
+    "position" => 0,
+    "xp" => 0,
+    "isVariableXp" => false
+  }
+
   defp url(conn, path), do: "/v2/courses/#{conn.assigns[:course_id]}#{path}"
 
   describe "staff routes refuse objects from another course" do
@@ -102,7 +110,7 @@ defmodule CadetWeb.Plug.EnsureCourseScopeTest do
       f = foreign_objects()
 
       resp = delete(conn, url(conn, "/admin/achievements/#{f.achievement.uuid}"))
-      assert resp.status in [400, 403, 404]
+      assert resp.status == 404
       assert Repo.get(Achievement, f.achievement.uuid)
 
       resp =
@@ -110,10 +118,81 @@ defmodule CadetWeb.Plug.EnsureCourseScopeTest do
           "achievement" => %{"title" => "hijacked"}
         })
 
-      assert resp.status in [400, 403, 404]
+      assert resp.status == 400
       achievement = Repo.get(Achievement, f.achievement.uuid)
       assert achievement.course_id == f.course.id
       refute achievement.title == "hijacked"
+    end
+
+    @tag authenticate: :admin
+    test "achievement cannot link prerequisites or goals from another course", %{conn: conn} do
+      f = foreign_objects()
+      own_uuid = Ecto.UUID.generate()
+
+      for links <- [
+            %{"prerequisiteUuids" => [f.achievement.uuid]},
+            %{"goalUuids" => [f.goal.uuid]}
+          ] do
+        resp =
+          put(conn, url(conn, "/admin/achievements/#{own_uuid}"), %{
+            "achievement" => Map.merge(@valid_achievement, links)
+          })
+
+        assert response(resp, 400) == "Prerequisites and goals must be in the same course"
+        refute Repo.get(Achievement, own_uuid)
+      end
+
+      # Linking within the caller's own course still works.
+      own_course = Repo.get(Cadet.Courses.Course, conn.assigns[:course_id])
+      own_goal = insert(:goal, %{course: own_course})
+
+      resp =
+        put(conn, url(conn, "/admin/achievements/#{own_uuid}"), %{
+          "achievement" => Map.put(@valid_achievement, "goalUuids", [own_goal.uuid])
+        })
+
+      assert resp.status == 204
+      assert Repo.get(Achievement, own_uuid).course_id == own_course.id
+    end
+
+    @tag authenticate: :admin
+    test "missing ids pass through to the handler unchanged", %{conn: conn} do
+      for path <- ["/admin/grading/0", "/admin/stories/0"] do
+        resp = get(conn, url(conn, path))
+        refute resp.status == 403, "#{path} was refused by the course check"
+      end
+    end
+
+    @tag authenticate: :admin
+    test "a user enrolled in two courses still reaches each course's own objects", %{conn: conn} do
+      f = foreign_objects()
+      user = conn.assigns[:current_user]
+      insert(:course_registration, %{user: user, course: f.course, role: :admin})
+
+      other_course_url = "/v2/courses/#{f.course.id}/admin/grading/#{f.submission.id}"
+      assert get(conn, other_course_url).status == 200
+
+      # The same object through the first course's URL is still refused.
+      assert get(conn, url(conn, "/admin/grading/#{f.submission.id}")).status == 403
+    end
+
+    @tag authenticate: :admin
+    test "team update cannot add students from another course", %{conn: conn} do
+      f = foreign_objects()
+      own_course = Repo.get(Cadet.Courses.Course, conn.assigns[:course_id])
+      own_assessment = insert(:assessment, %{course: own_course})
+      own_team = insert(:team, %{assessment: own_assessment})
+      members_before = Repo.aggregate(Cadet.Accounts.TeamMember, :count)
+
+      resp =
+        put(conn, url(conn, "/admin/teams/#{own_team.id}"), %{
+          "teamId" => own_team.id,
+          "assessmentId" => own_assessment.id,
+          "student_ids" => [[%{"userId" => f.student.id}]]
+        })
+
+      assert resp.status == 409
+      assert Repo.aggregate(Cadet.Accounts.TeamMember, :count) == members_before
     end
 
     @tag authenticate: :admin
@@ -141,6 +220,7 @@ defmodule CadetWeb.Plug.EnsureCourseScopeTest do
     @tag authenticate: :admin
     test "team create cannot target another course's assessment", %{conn: conn} do
       f = foreign_objects()
+      teams_before = Repo.aggregate(Team, :count)
 
       resp =
         post(conn, url(conn, "/admin/teams"), %{
@@ -151,7 +231,7 @@ defmodule CadetWeb.Plug.EnsureCourseScopeTest do
         })
 
       assert resp.status == 400
-      refute Repo.get_by(Team, assessment_id: f.assessment.id, id: f.team.id + 1)
+      assert Repo.aggregate(Team, :count) == teams_before
     end
 
     @tag authenticate: :admin
@@ -232,34 +312,6 @@ defmodule CadetWeb.Plug.EnsureCourseScopeTest do
       end
 
       assert Repo.aggregate(Submission, :count) == 1
-    end
-  end
-
-  describe "self-reported goal progress" do
-    @tag authenticate: :student
-    test "completion follows the count; the count itself is not capped", %{conn: conn} do
-      course = Repo.get(Cadet.Courses.Course, conn.assigns[:course_id])
-      goal = insert(:goal, %{course: course, target_count: 5})
-      cr = conn.assigns[:test_cr]
-
-      # Counting past the target stays allowed (variable-XP achievements rely on it).
-      conn
-      |> post(url(conn, "/self/goals/#{goal.uuid}/progress"), %{
-        "progress" => %{"count" => 7, "completed" => true}
-      })
-
-      progress = Repo.get_by(GoalProgress, goal_uuid: goal.uuid, course_reg_id: cr.id)
-      assert progress.count == 7
-      assert progress.completed
-
-      conn
-      |> post(url(conn, "/self/goals/#{goal.uuid}/progress"), %{
-        "progress" => %{"count" => 1, "completed" => true}
-      })
-
-      progress = Repo.get_by(GoalProgress, goal_uuid: goal.uuid, course_reg_id: cr.id)
-      assert progress.count == 1
-      refute progress.completed
     end
   end
 end

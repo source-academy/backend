@@ -4,7 +4,7 @@ defmodule Cadet.Incentives.Achievements do
   """
   use Cadet, [:context, :display]
 
-  alias Cadet.Incentives.{Achievement, GoalProgress}
+  alias Cadet.Incentives.{Achievement, Goal, GoalProgress}
 
   import Ecto.Query
   require Logger
@@ -97,15 +97,43 @@ defmodule Cadet.Incentives.Achievements do
           |> preload([:prerequisites, :goals])
           |> Repo.get(uuid)
 
-        if existing && not is_nil(course_id) && existing.course_id != course_id do
-          # An achievement in another course is treated as if it did not exist
-          # for this course, and its uuid cannot be reused.
-          Logger.error("Achievement upsert refused - #{uuid} belongs to another course")
-          {:error, {:bad_request, "Achievement already exists in different course"}}
-        else
-          upsert_checked(existing || %Achievement{}, attrs, uuid)
+        cond do
+          existing && not is_nil(course_id) && existing.course_id != course_id ->
+            # An achievement in another course is treated as if it did not exist
+            # for this course, and its uuid cannot be reused.
+            Logger.error("Achievement upsert refused - #{uuid} belongs to another course")
+            {:error, {:bad_request, "Achievement already exists in different course"}}
+
+          not is_nil(course_id) and links_other_course?(attrs, course_id) ->
+            Logger.error("Achievement upsert refused - #{uuid} links to another course")
+            {:error, {:bad_request, "Prerequisites and goals must be in the same course"}}
+
+          true ->
+            upsert_checked(existing || %Achievement{}, attrs, uuid)
         end
     end
+  end
+
+  # True when any listed prerequisite or goal exists but belongs to another
+  # course. Unknown uuids are left to the existing foreign-key handling.
+  defp links_other_course?(attrs, course_id) do
+    foreign?(Achievement, join_uuids(attrs, :prerequisite_uuids), course_id) or
+      foreign?(Goal, join_uuids(attrs, :goal_uuids), course_id)
+  end
+
+  defp join_uuids(attrs, key) do
+    case attrs[key] || attrs[Atom.to_string(key)] do
+      uuids when is_list(uuids) -> Enum.filter(uuids, &match?({:ok, _}, Ecto.UUID.cast(&1)))
+      _ -> []
+    end
+  end
+
+  defp foreign?(_schema, [], _course_id), do: false
+
+  defp foreign?(schema, uuids, course_id) do
+    schema
+    |> where([x], x.uuid in ^uuids and x.course_id != ^course_id)
+    |> Repo.exists?()
   end
 
   defp upsert_checked(achievement, attrs, uuid) do

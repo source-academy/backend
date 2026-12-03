@@ -1593,7 +1593,7 @@ defmodule CadetWeb.AssessmentsControllerTest do
       assert response(conn, 403) == "Assessment not open"
     end
 
-    test "not found if not in same course", %{
+    test "forbidden if not in same course", %{
       conn: conn,
       courses: %{course2: course2},
       role_crs: %{student: student},

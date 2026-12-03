@@ -60,7 +60,7 @@ defmodule Cadet.Stories.Stories do
       story ->
         if story.course_id == course_id do
           # A story stays in its course: a course id in the request is ignored.
-          attrs = attrs |> Map.delete("course_id") |> Map.put(:course_id, course_id)
+          attrs = Map.put(attrs, :course_id, course_id)
 
           result =
             story

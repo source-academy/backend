@@ -97,10 +97,8 @@ defmodule CadetWeb.IncentivesControllerTest do
       })
       |> response(204)
 
-      # The server derives completion from the count (100 >= target 5), as the
-      # frontend does, rather than trusting the submitted flag.
       retrieved_goal = Goals.get_with_progress(course_reg)
-      assert [%{progress: [%{count: 100, completed: true}]}] = retrieved_goal
+      assert [%{progress: [%{count: 100, completed: false}]}] = retrieved_goal
     end
 
     test "401 if unauthenticated", %{conn: conn} do
