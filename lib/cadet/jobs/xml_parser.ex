@@ -15,7 +15,8 @@ defmodule Cadet.Updater.XMLParser do
   @spec parse_xml(String.t(), integer(), integer(), boolean()) ::
           :ok | {:ok, String.t()} | {:error, {atom(), String.t()}}
   def parse_xml(xml, course_id, assessment_config_id, force_update \\ false) do
-    with {:ok, assessment_params} <- process_assessment(xml, course_id, assessment_config_id),
+    with {:ok, xml} <- parse_untrusted(xml),
+         {:ok, assessment_params} <- process_assessment(xml, course_id, assessment_config_id),
          {:ok, questions_params} <- process_questions(xml),
          {:ok, %{assessment: assessment}} <-
            Assessments.insert_or_update_assessments_and_questions(
@@ -60,13 +61,26 @@ defmodule Cadet.Updater.XMLParser do
       {:error, {:bad_request, "Invalid XML #{error_message}"}}
   end
 
+  # Uploaded XML is parsed once with SweetXml `dtd: :none`, so external DTDs
+  # and parameter entities are never fetched from disk or network, and entity
+  # declarations are refused. Depending on the OTP version a refusal surfaces
+  # either as a raise (rescued here) or as an xmerl exit (caught in
+  # parse_xml/4); both become "Invalid XML". The parsed document is then
+  # queried with xpath as before.
+  @spec parse_untrusted(String.t()) :: {:ok, SweetXml.xmlElement()} | {:error, String.t()}
+  defp parse_untrusted(xml) do
+    {:ok, SweetXml.parse(xml, dtd: :none)}
+  rescue
+    e -> {:error, "Invalid XML #{Exception.message(e)}"}
+  end
+
   defp extract_changeset_error_message(errors_list) do
     errors_list
     |> Enum.map(fn {field, {error, _}} -> "#{to_string(field)} #{error}" end)
     |> List.foldr("", fn x, acc -> "#{acc <> x} " end)
   end
 
-  @spec process_assessment(String.t(), integer(), integer()) ::
+  @spec process_assessment(SweetXml.xmlElement(), integer(), integer()) ::
           {:ok, map()} | {:error, String.t()}
   defp process_assessment(xml, course_id, assessment_config_id) do
     # The configuration must belong to the course the assessment is created in.
@@ -137,7 +151,7 @@ defmodule Cadet.Updater.XMLParser do
     "public"
   end
 
-  @spec process_questions(String.t()) :: {:ok, [map()]} | {:error, String.t()}
+  @spec process_questions(SweetXml.xmlElement()) :: {:ok, [map()]} | {:error, String.t()}
   defp process_questions(xml) do
     # The task's defaults for the three languages and evaluators: the user's (what the student
     # runs in the workspace), the frontend grader's (what the test cases run under in the

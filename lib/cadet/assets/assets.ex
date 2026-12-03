@@ -93,11 +93,17 @@ defmodule Cadet.Assets.Assets do
     end
   end
 
+  defp validate_file_name(""), do: {:error, {:bad_request, "Empty file name"}}
+
+  # The name is appended to the course's own prefix, so it must not contain
+  # segments that could resolve outside that prefix.
   defp validate_file_name(file_name) do
-    if file_name != "" do
-      :ok
+    segments = String.split(file_name, "/")
+
+    if String.contains?(file_name, "\\") or Enum.any?(segments, &(&1 in ["", ".", ".."])) do
+      {:error, {:bad_request, "Invalid file name"}}
     else
-      {:error, {:bad_request, "Empty file name"}}
+      :ok
     end
   end
 
