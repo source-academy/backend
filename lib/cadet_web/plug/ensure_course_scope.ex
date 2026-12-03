@@ -16,12 +16,9 @@ defmodule CadetWeb.Plug.EnsureCourseScope do
   """
 
   import Plug.Conn
-  import Ecto.Query
 
-  alias Cadet.Repo
-  alias Cadet.Accounts.{CourseRegistration, Team}
-  alias Cadet.Assessments.{Answer, Assessment, Question, Submission}
-  alias Cadet.Stories.Story
+  alias Cadet.CourseScope
+  alias Cadet.Accounts.CourseRegistration
 
   @lookups [
     {"assessmentid", :assessment},
@@ -42,7 +39,7 @@ defmodule CadetWeb.Plug.EnsureCourseScope do
     foreign? =
       Enum.any?(@lookups, fn {param, kind} ->
         case Map.fetch(conn.path_params, param) do
-          {:ok, id} -> owning_course(kind, id) not in [nil, course_id]
+          {:ok, id} -> CourseScope.check(kind, id, course_id) != :ok
           :error -> false
         end
       end)
@@ -58,56 +55,6 @@ defmodule CadetWeb.Plug.EnsureCourseScope do
 
   def call(conn, _opts), do: conn
 
-  @doc """
-  Returns the id of the course that owns the object, or nil when the id is not
-  a valid id or no such object exists.
-  """
-  def owning_course(kind, id) do
-    case Integer.parse(to_string(id)) do
-      {int_id, ""} -> repo_course(kind, int_id)
-      _ -> nil
-    end
-  end
-
-  defp repo_course(:assessment, id),
-    do: Assessment |> where(id: ^id) |> select([a], a.course_id) |> Repo.one()
-
-  defp repo_course(:submission, id) do
-    Submission
-    |> where(id: ^id)
-    |> join(:inner, [s], a in assoc(s, :assessment))
-    |> select([_, a], a.course_id)
-    |> Repo.one()
-  end
-
-  defp repo_course(:question, id) do
-    Question
-    |> where(id: ^id)
-    |> join(:inner, [q], a in assoc(q, :assessment))
-    |> select([_, a], a.course_id)
-    |> Repo.one()
-  end
-
-  defp repo_course(:answer, id) do
-    Answer
-    |> where(id: ^id)
-    |> join(:inner, [ans], s in assoc(ans, :submission))
-    |> join(:inner, [_, s], a in assoc(s, :assessment))
-    |> select([_, _, a], a.course_id)
-    |> Repo.one()
-  end
-
-  defp repo_course(:course_reg, id),
-    do: CourseRegistration |> where(id: ^id) |> select([cr], cr.course_id) |> Repo.one()
-
-  defp repo_course(:team, id) do
-    Team
-    |> where(id: ^id)
-    |> join(:inner, [t], a in assoc(t, :assessment))
-    |> select([_, a], a.course_id)
-    |> Repo.one()
-  end
-
-  defp repo_course(:story, id),
-    do: Story |> where(id: ^id) |> select([s], s.course_id) |> Repo.one()
+  @doc "See `Cadet.CourseScope.owning_course/2`."
+  defdelegate owning_course(kind, id), to: CourseScope
 end
