@@ -15,7 +15,8 @@ defmodule Cadet.Updater.XMLParser do
   @spec parse_xml(String.t(), integer(), integer(), boolean()) ::
           :ok | {:ok, String.t()} | {:error, {atom(), String.t()}}
   def parse_xml(xml, course_id, assessment_config_id, force_update \\ false) do
-    with {:ok, assessment_params} <- process_assessment(xml, course_id, assessment_config_id),
+    with {:ok, xml} <- parse_untrusted(xml),
+         {:ok, assessment_params} <- process_assessment(xml, course_id, assessment_config_id),
          {:ok, questions_params} <- process_questions(xml),
          {:ok, %{assessment: assessment}} <-
            Assessments.insert_or_update_assessments_and_questions(
@@ -59,6 +60,17 @@ defmodule Cadet.Updater.XMLParser do
 
       {:error, {:bad_request, "Invalid XML #{error_message}"}}
   end
+
+  # Uploaded XML is parsed once, with DTD processing disabled so that entity
+  # declarations (external files, entity expansion) are rejected. The parsed
+  # document is then queried with xpath as before.
+  defp parse_untrusted(xml) when is_binary(xml) do
+    {:ok, SweetXml.parse(xml, dtd: :none)}
+  rescue
+    e -> {:error, "Invalid XML #{Exception.message(e)}"}
+  end
+
+  defp parse_untrusted(xml), do: {:ok, xml}
 
   defp extract_changeset_error_message(errors_list) do
     errors_list
