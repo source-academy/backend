@@ -61,11 +61,12 @@ defmodule Cadet.Updater.XMLParser do
       {:error, {:bad_request, "Invalid XML #{error_message}"}}
   end
 
-  # Uploaded XML is parsed once with SweetXml `dtd: :none`: general entity
-  # declarations raise, and external DTDs or parameter entities are never
-  # fetched from disk or network (the fetch is refused, so such documents are
-  # rejected as invalid). The parsed document is then queried with xpath as
-  # before.
+  # Uploaded XML is parsed once with SweetXml `dtd: :none`, so external DTDs
+  # and parameter entities are never fetched from disk or network, and entity
+  # declarations are refused. Depending on the OTP version a refusal surfaces
+  # either as a raise (rescued here) or as an xmerl exit (caught in
+  # parse_xml/4); both become "Invalid XML". The parsed document is then
+  # queried with xpath as before.
   @spec parse_untrusted(String.t()) :: {:ok, SweetXml.xmlElement()} | {:error, String.t()}
   defp parse_untrusted(xml) do
     {:ok, SweetXml.parse(xml, dtd: :none)}

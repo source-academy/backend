@@ -1,11 +1,12 @@
 defmodule Cadet.Updater.XMLParserUntrustedTest do
   @moduledoc """
-  Uploaded assessment XML must not be able to declare entities.
+  Uploaded assessment XML must not be able to declare entities or make the
+  server read external DTDs.
 
-  On OTP 28+ xmerl already refuses entity declarations, so the two rejection
-  tests pass even without the parse option; they describe the required
-  behaviour. The last test checks the option does not reject a legitimate
-  DOCTYPE.
+  On OTP 27+ xmerl already refuses entity declarations, so the entity tests
+  pass without the parse option too; they describe the required behaviour. The
+  external-DTD test does depend on the option on OTP 28, where xmerl would
+  otherwise read the named file.
   """
   use Cadet.DataCase
 
@@ -54,45 +55,68 @@ defmodule Cadet.Updater.XMLParserUntrustedTest do
     refute Repo.get_by(Assessment, number: "XXE2")
   end
 
-  test "external DTDs and parameter entities are not loaded", %{
-    course: course,
-    config: config
-  } do
-    # If the server loaded this file, `&t;` would expand to its content.
+  # A DTD file the server must never open. Its content is deliberately not
+  # valid DTD syntax, so if a runtime did read it, parsing would fail with a
+  # scan error from inside the file rather than with the refused fetch.
+  defp write_dtd_probe do
     path = Path.join(System.tmp_dir!(), "dtd_probe_#{System.unique_integer([:positive])}.dtd")
-    File.write!(path, ~s(<!ENTITY t "LOADED_FROM_DISK">))
+    File.write!(path, "this is not a DTD")
     on_exit(fn -> File.rm(path) end)
-    uri = "file:///" <> String.replace(path, "\\", "/")
-
-    for doctype <- [
-          ~s(<!DOCTYPE CONTENT SYSTEM "#{uri}">),
-          ~s(<!DOCTYPE CONTENT [<!ENTITY % probe SYSTEM "#{uri}"> %probe;]>)
-        ] do
-      xml =
-        ~s(<?xml version="1.0"?>#{doctype}) <>
-          ~s(<CONTENT><TASK kind="mission" number="DTD1" title="&t;" access="public"/></CONTENT>)
-
-      # Depending on the runtime the DTD is either refused ("Invalid XML") or
-      # never read; either way the upload fails and nothing from the file is used.
-      {result, log} = with_log(fn -> XMLParser.parse_xml(xml, course.id, config.id) end)
-      assert {:error, {:bad_request, _}} = result
-      refute inspect(result) =~ "LOADED_FROM_DISK"
-      refute log =~ "LOADED_FROM_DISK"
-    end
-
-    refute Repo.get_by(Assessment, number: "DTD1")
+    "file:///" <> String.replace(path, "\\", "/")
   end
 
-  test "an internal DOCTYPE without entities is still accepted", %{
+  test "an external DTD named in the DOCTYPE is never read", %{course: course, config: config} do
+    uri = write_dtd_probe()
+
+    xml =
+      ~s(<?xml version="1.0"?><!DOCTYPE CONTENT SYSTEM "#{uri}">) <>
+        ~s(<CONTENT><TASK kind="mission" number="DTD1" title="t" access="public"/></CONTENT>)
+
+    {result, _log} = with_log(fn -> XMLParser.parse_xml(xml, course.id, config.id) end)
+
+    # OTP 28 would fetch the file; the fetch must be refused. OTP 29+ skips
+    # external DTDs by default, so the document gets past parsing instead.
+    case result do
+      {:error, {:bad_request, "Invalid XML" <> message}} ->
+        assert message =~ "error_fetching_DTD"
+        assert message =~ "no external entity allowed"
+
+      other ->
+        refute match?({:error, {_, "Invalid XML" <> _}}, other)
+    end
+  end
+
+  test "a parameter entity is never loaded", %{course: course, config: config} do
+    uri = write_dtd_probe()
+
+    xml =
+      ~s(<?xml version="1.0"?><!DOCTYPE CONTENT [<!ENTITY % probe SYSTEM "#{uri}"> %probe;]>) <>
+        ~s(<CONTENT><TASK kind="mission" number="DTD2" title="t" access="public"/></CONTENT>)
+
+    {result, _log} = with_log(fn -> XMLParser.parse_xml(xml, course.id, config.id) end)
+
+    assert {:error, {:bad_request, "Invalid XML" <> message}} = result
+    refute message =~ "this is not a DTD"
+    refute Repo.get_by(Assessment, number: "DTD2")
+  end
+
+  test "an internal DOCTYPE without entities parses like the same document without it", %{
     course: course,
     config: config
   } do
-    xml =
-      ~s(<?xml version="1.0"?><!DOCTYPE CONTENT [<!ELEMENT CONTENT ANY>]><CONTENT><TASK/></CONTENT>)
+    body = ~s(<CONTENT><TASK/></CONTENT>)
 
-    capture_log(fn ->
-      result = XMLParser.parse_xml(xml, course.id, config.id)
-      refute match?({:error, {_, "Invalid XML" <> _}}, result), inspect(result)
-    end)
+    {plain, _} = with_log(fn -> XMLParser.parse_xml(body, course.id, config.id) end)
+
+    {with_doctype, _} =
+      with_log(fn ->
+        XMLParser.parse_xml(
+          ~s(<!DOCTYPE CONTENT [<!ELEMENT CONTENT ANY>]>#{body}),
+          course.id,
+          config.id
+        )
+      end)
+
+    assert with_doctype == plain
   end
 end
