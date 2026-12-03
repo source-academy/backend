@@ -1,8 +1,11 @@
 defmodule Cadet.Updater.XMLParserUntrustedTest do
   @moduledoc """
-  Uploaded assessment XML must not be able to declare entities. These pass on
-  OTP 28+ without the fix too (xmerl refuses entities itself); they guard
-  against regressions on other runtimes and in the parse options.
+  Uploaded assessment XML must not be able to declare entities.
+
+  On OTP 28+ xmerl already refuses entity declarations, so the two rejection
+  tests pass even without the parse option; they describe the required
+  behaviour. The last test checks the option does not reject a legitimate
+  DOCTYPE.
   """
   use Cadet.DataCase
 
