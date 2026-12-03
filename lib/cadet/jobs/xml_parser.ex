@@ -61,16 +61,14 @@ defmodule Cadet.Updater.XMLParser do
       {:error, {:bad_request, "Invalid XML #{error_message}"}}
   end
 
-  # Uploaded XML is parsed once, with DTD processing disabled so that entity
-  # declarations (external files, entity expansion) are rejected. The parsed
-  # document is then queried with xpath as before.
-  defp parse_untrusted(xml) when is_binary(xml) do
+  # Uploaded XML is parsed once, with entity declarations and external DTD
+  # fetches rejected (SweetXml `dtd: :none`). The parsed document is then
+  # queried with xpath as before.
+  defp parse_untrusted(xml) do
     {:ok, SweetXml.parse(xml, dtd: :none)}
   rescue
     e -> {:error, "Invalid XML #{Exception.message(e)}"}
   end
-
-  defp parse_untrusted(xml), do: {:ok, xml}
 
   defp extract_changeset_error_message(errors_list) do
     errors_list
