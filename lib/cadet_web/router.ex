@@ -22,6 +22,7 @@ defmodule CadetWeb.Router do
 
   pipeline :course do
     plug(:assign_course)
+    plug(CadetWeb.Plug.EnsureCourseScope)
   end
 
   pipeline :ensure_staff do

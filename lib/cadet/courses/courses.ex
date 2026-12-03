@@ -173,6 +173,9 @@ defmodule Cadet.Courses do
         course_id,
         params = %{assessment_config_id: assessment_config_id}
       ) do
+    # A config always stays in the course it is managed from.
+    params = Map.delete(params, :course_id)
+
     AssessmentConfig
     |> where(course_id: ^course_id)
     |> where(id: ^assessment_config_id)
@@ -191,6 +194,8 @@ defmodule Cadet.Courses do
          course_id,
          params = %{assessment_config_id: assessment_config_id}
        ) do
+    params = Map.delete(params, :course_id)
+
     AssessmentConfig
     |> where(course_id: ^course_id)
     |> where(id: ^assessment_config_id)

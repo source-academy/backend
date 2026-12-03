@@ -192,7 +192,7 @@ defmodule Cadet.Incentives.AchievementsTest do
 
   test "delete achievement" do
     a = insert(:achievement, achievement_literal(0))
-    assert :ok = Achievements.delete(a.uuid)
+    assert :ok = Achievements.delete(a.uuid, a.course_id)
     assert Achievement |> Repo.get(a.uuid) |> is_nil()
   end
 end
