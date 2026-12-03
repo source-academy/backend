@@ -76,7 +76,7 @@ defmodule Cadet.Updater.XMLParser do
     |> List.foldr("", fn x, acc -> "#{acc <> x} " end)
   end
 
-  @spec process_assessment(String.t(), integer(), integer()) ::
+  @spec process_assessment(SweetXml.xmlElement(), integer(), integer()) ::
           {:ok, map()} | {:error, String.t()}
   defp process_assessment(xml, course_id, assessment_config_id) do
     today = Date.utc_today()
@@ -142,7 +142,7 @@ defmodule Cadet.Updater.XMLParser do
     "public"
   end
 
-  @spec process_questions(String.t()) :: {:ok, [map()]} | {:error, String.t()}
+  @spec process_questions(SweetXml.xmlElement()) :: {:ok, [map()]} | {:error, String.t()}
   defp process_questions(xml) do
     # The task's defaults for the three languages and evaluators: the user's (what the student
     # runs in the workspace), the frontend grader's (what the test cases run under in the

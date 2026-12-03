@@ -1,6 +1,8 @@
 defmodule Cadet.Updater.XMLParserUntrustedTest do
   @moduledoc """
-  Uploaded assessment XML must not be able to declare entities.
+  Uploaded assessment XML must not be able to declare entities. These pass on
+  OTP 28+ without the fix too (xmerl refuses entities itself); they guard
+  against regressions on other runtimes and in the parse options.
   """
   use Cadet.DataCase
 
@@ -47,5 +49,22 @@ defmodule Cadet.Updater.XMLParserUntrustedTest do
     end)
 
     refute Repo.get_by(Assessment, number: "XXE2")
+  end
+
+  test "a DOCTYPE without entity declarations is still accepted", %{
+    course: course,
+    config: config
+  } do
+    for doctype <- [
+          ~s(<!DOCTYPE CONTENT SYSTEM "assessment.dtd">),
+          "<!DOCTYPE CONTENT [<!ELEMENT CONTENT ANY>]>"
+        ] do
+      xml = ~s(<?xml version="1.0"?>#{doctype}<CONTENT><TASK/></CONTENT>)
+
+      capture_log(fn ->
+        result = XMLParser.parse_xml(xml, course.id, config.id)
+        refute match?({:error, {_, "Invalid XML" <> _}}, result), inspect(result)
+      end)
+    end
   end
 end
