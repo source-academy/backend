@@ -90,27 +90,34 @@ defmodule Cadet.Incentives.Achievements do
         {:error, {:bad_request, "No UUID specified in Achievement"}}
 
       uuid ->
-        course_id = attrs[:course_id] || attrs["course_id"]
-
         existing =
           Achievement
           |> preload([:prerequisites, :goals])
           |> Repo.get(uuid)
 
-        cond do
-          existing && not is_nil(course_id) && existing.course_id != course_id ->
-            # An achievement in another course is treated as if it did not exist
-            # for this course, and its uuid cannot be reused.
-            Logger.error("Achievement upsert refused - #{uuid} belongs to another course")
-            {:error, {:bad_request, "Achievement already exists in different course"}}
+        upsert_in_course(existing, attrs, uuid, attrs[:course_id] || attrs["course_id"])
+    end
+  end
 
-          not is_nil(course_id) and links_other_course?(attrs, course_id) ->
-            Logger.error("Achievement upsert refused - #{uuid} links to another course")
-            {:error, {:bad_request, "Prerequisites and goals must be in the same course"}}
+  # Without a course id there is nothing to compare against; the changeset
+  # requires one anyway.
+  defp upsert_in_course(existing, attrs, uuid, nil),
+    do: upsert_checked(existing || %Achievement{}, attrs, uuid)
 
-          true ->
-            upsert_checked(existing || %Achievement{}, attrs, uuid)
-        end
+  defp upsert_in_course(existing, attrs, uuid, course_id) do
+    cond do
+      existing && existing.course_id != course_id ->
+        # An achievement in another course is treated as if it did not exist
+        # for this course, and its uuid cannot be reused.
+        Logger.error("Achievement upsert refused - #{uuid} belongs to another course")
+        {:error, {:bad_request, "Achievement already exists in different course"}}
+
+      links_other_course?(attrs, course_id) ->
+        Logger.error("Achievement upsert refused - #{uuid} links to another course")
+        {:error, {:bad_request, "Prerequisites and goals must be in the same course"}}
+
+      true ->
+        upsert_checked(existing || %Achievement{}, attrs, uuid)
     end
   end
 
