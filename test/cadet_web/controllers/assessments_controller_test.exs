@@ -1593,7 +1593,7 @@ defmodule CadetWeb.AssessmentsControllerTest do
       assert response(conn, 403) == "Assessment not open"
     end
 
-    test "not found if not in same course", %{
+    test "forbidden if not in same course", %{
       conn: conn,
       courses: %{course2: course2},
       role_crs: %{student: student},
@@ -1605,7 +1605,7 @@ defmodule CadetWeb.AssessmentsControllerTest do
         |> sign_in(student.user)
         |> post(build_url_submit(course2.id, assessment.id))
 
-      assert response(conn, 404) == "Submission not found"
+      assert response(conn, 403) == "Forbidden"
     end
 
     test "forbidden if not in course", %{

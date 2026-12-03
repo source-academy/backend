@@ -11,7 +11,7 @@ defmodule Cadet.Accounts.Teams do
 
   alias Cadet.Repo
   alias Cadet.Accounts.{Team, TeamMember, Notification}
-  alias Cadet.Assessments.{Answer, Submission}
+  alias Cadet.Assessments.{Answer, Assessment, Submission}
 
   @doc """
   Returns all teams for a given course.
@@ -187,9 +187,38 @@ defmodule Cadet.Accounts.Teams do
   Returns a tuple `{:ok, updated_team}` on success, containing the updated team details; otherwise, an error tuple.
 
   """
-  def update_team(team = %Team{}, new_assessment_id, student_ids) do
-    team_id = team.id
+  def update_team(team = %Team{}, new_assessment_id, student_ids, course_id) do
     new_student_ids = Enum.map(hd(student_ids), fn student -> Map.get(student, "userId") end)
+
+    cond do
+      not assessment_in_course?(new_assessment_id, course_id) ->
+        {:error, {:bad_request, "Assessment not found in this course!"}}
+
+      not all_student_enrolled_in_course?(student_ids, course_id) ->
+        {:error, {:conflict, "One or more students not enrolled in this course!"}}
+
+      true ->
+        update_team_checked(team, new_assessment_id, student_ids, new_student_ids)
+    end
+  end
+
+  @doc """
+  Returns whether the assessment exists and belongs to the given course.
+  """
+  def assessment_in_course?(assessment_id, course_id) do
+    case Integer.parse(to_string(assessment_id)) do
+      {id, ""} ->
+        Assessment
+        |> where(id: ^id, course_id: ^course_id)
+        |> Repo.exists?()
+
+      _ ->
+        false
+    end
+  end
+
+  defp update_team_checked(team, new_assessment_id, student_ids, new_student_ids) do
+    team_id = team.id
 
     if student_already_in_team?(team_id, new_student_ids, new_assessment_id) do
       {:error,

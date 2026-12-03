@@ -83,6 +83,16 @@ defmodule Cadet.Updater.XMLParser do
   @spec process_assessment(SweetXml.xmlElement(), integer(), integer()) ::
           {:ok, map()} | {:error, String.t()}
   defp process_assessment(xml, course_id, assessment_config_id) do
+    # The configuration must belong to the course the assessment is created in.
+    case AssessmentConfig
+         |> where(id: ^assessment_config_id, course_id: ^course_id)
+         |> Repo.one() do
+      nil -> {:error, "Assessment configuration not found in this course"}
+      assessment_config -> process_assessment_with_config(xml, course_id, assessment_config)
+    end
+  end
+
+  defp process_assessment_with_config(xml, course_id, assessment_config) do
     today = Date.utc_today()
 
     open_at =
@@ -92,11 +102,6 @@ defmodule Cadet.Updater.XMLParser do
       |> DateTime.add(4, :hour)
 
     close_at = DateTime.add(open_at, 7, :day)
-
-    assessment_config =
-      AssessmentConfig
-      |> where(id: ^assessment_config_id)
-      |> Repo.one()
 
     assessment_params =
       xml
@@ -118,7 +123,7 @@ defmodule Cadet.Updater.XMLParser do
       |> Map.put(:open_at, open_at)
       |> Map.put(:close_at, close_at)
       |> Map.put(:course_id, course_id)
-      |> Map.put(:config_id, assessment_config_id)
+      |> Map.put(:config_id, assessment_config.id)
       |> Map.put(:has_token_counter, assessment_config.has_token_counter)
       |> Map.put(:has_voting_features, assessment_config.has_voting_features)
       |> Map.put(:is_autosave_enabled, assessment_config.is_autosave_enabled)

@@ -266,7 +266,8 @@ defmodule CadetWeb.AdminTeamsControllerTest do
     @tag authenticate: :staff
     test "deletes a team", %{conn: conn} do
       course_id = conn.assigns.course_id
-      team = insert(:team)
+      course = Repo.get(Course, course_id)
+      team = insert(:team, %{assessment: insert(:assessment, %{course: course})})
       conn = delete(conn, build_url(course_id, team.id))
       assert response(conn, 200) =~ "Team deleted successfully."
     end

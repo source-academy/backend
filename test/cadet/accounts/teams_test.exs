@@ -330,7 +330,14 @@ defmodule Cadet.Accounts.TeamTest do
 
     assert {:ok, team} = Teams.create_team(attrs)
     team = Repo.preload(team, :team_members)
-    assert {:ok, team} = Teams.update_team(team, team.assessment_id, new_ids)
+
+    assert {:ok, team} =
+             Teams.update_team(
+               team,
+               team.assessment_id,
+               new_ids,
+               Repo.get(Cadet.Assessments.Assessment, team.assessment_id).course_id
+             )
 
     team_members =
       TeamMember
@@ -394,7 +401,13 @@ defmodule Cadet.Accounts.TeamTest do
     assert {:ok, _team2} = Teams.create_team(attrs2)
     team1 = Repo.preload(team1, :team_members)
 
-    result = Teams.update_team(team1, team1.assessment_id, new_ids)
+    result =
+      Teams.update_team(
+        team1,
+        team1.assessment_id,
+        new_ids,
+        Repo.get(Cadet.Assessments.Assessment, team1.assessment_id).course_id
+      )
 
     assert result ==
              {:error,

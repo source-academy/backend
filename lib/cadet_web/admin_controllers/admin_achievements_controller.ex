@@ -25,7 +25,7 @@ defmodule CadetWeb.AdminAchievementsController do
 
   def delete(conn, %{"uuid" => uuid}) do
     uuid
-    |> Achievements.delete()
+    |> Achievements.delete(conn.assigns.course_reg.course_id)
     |> handle_standard_result(conn)
   end
 

@@ -86,7 +86,7 @@ defmodule CadetWeb.AdminStoriesControllerTest do
 
       resp = delete(conn, build_url(course_id, story.id), %{})
 
-      assert response(resp, 403) == "User not allowed to manage stories from another course"
+      assert response(resp, 403) == "Forbidden"
     end
   end
 
@@ -174,7 +174,7 @@ defmodule CadetWeb.AdminStoriesControllerTest do
           "story" => stringify_camelise_keys(updated_params)
         })
 
-      assert response(resp, 403) == "User not allowed to manage stories from another course"
+      assert response(resp, 403) == "Forbidden"
     end
   end
 
