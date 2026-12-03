@@ -199,15 +199,17 @@ defmodule CadetWeb.Plug.EnsureCourseScopeTest do
       f = foreign_objects()
       own_course = insert(:course)
 
+      {result, _log} =
+        ExUnit.CaptureLog.with_log(fn ->
+          Cadet.Updater.XMLParser.parse_xml(
+            "<CONTENT><TASK/></CONTENT>",
+            own_course.id,
+            f.assessment.config_id
+          )
+        end)
+
       assert {:error, {:bad_request, "Assessment configuration not found in this course"}} =
-               ExUnit.CaptureLog.with_log(fn ->
-                 Cadet.Updater.XMLParser.parse_xml(
-                   "<CONTENT><TASK/></CONTENT>",
-                   own_course.id,
-                   f.assessment.config_id
-                 )
-               end)
-               |> elem(0)
+               result
     end
   end
 
