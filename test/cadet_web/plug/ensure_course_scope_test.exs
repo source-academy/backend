@@ -170,6 +170,45 @@ defmodule CadetWeb.Plug.EnsureCourseScopeTest do
       assert updated.title == "renamed"
       assert updated.course_id == own_course.id
     end
+
+    @tag authenticate: :admin
+    test "assessment config update cannot move a config into another course", %{conn: conn} do
+      f = foreign_objects()
+      own_course = Repo.get(Cadet.Courses.Course, conn.assigns[:course_id])
+      config = insert(:assessment_config, %{course: own_course, type: "Missions", order: 1})
+
+      resp =
+        put(conn, url(conn, "/admin/config/assessment_configs"), %{
+          "assessmentConfigs" => [
+            %{
+              "assessmentConfigId" => config.id,
+              "courseId" => f.course.id,
+              "type" => "Missions",
+              "displayInDashboard" => true,
+              "earlySubmissionXp" => 100,
+              "hoursBeforeEarlyXpDecay" => 24
+            }
+          ]
+        })
+
+      assert resp.status == 200
+      assert Repo.get(Cadet.Courses.AssessmentConfig, config.id).course_id == own_course.id
+    end
+
+    test "XML upload refuses an assessment config from another course" do
+      f = foreign_objects()
+      own_course = insert(:course)
+
+      assert {:error, {:bad_request, "Assessment configuration not found in this course"}} =
+               ExUnit.CaptureLog.with_log(fn ->
+                 Cadet.Updater.XMLParser.parse_xml(
+                   "<CONTENT><TASK/></CONTENT>",
+                   own_course.id,
+                   f.assessment.config_id
+                 )
+               end)
+               |> elem(0)
+    end
   end
 
   describe "student routes refuse objects from another course" do
