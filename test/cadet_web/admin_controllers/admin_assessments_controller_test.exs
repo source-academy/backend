@@ -384,7 +384,7 @@ defmodule CadetWeb.AdminAssessmentsControllerTest do
       assessment = insert(:assessment, %{course: another_course, config: config})
 
       conn = delete(conn, build_url(course.id, assessment.id))
-      assert response(conn, 403) == "User not allow to delete assessments from another course"
+      assert response(conn, 403) == "Forbidden"
       refute is_nil(Repo.get(Assessment, assessment.id))
     end
   end

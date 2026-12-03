@@ -15,8 +15,14 @@ defmodule CadetWeb.VersionsControllerTest do
     VersionsController.swagger_path_name(nil)
   end
 
-  setup do
-    course = insert(:course)
+  # The assessment lives in the signed-in user's own course, as it does in production.
+  setup %{conn: conn} do
+    course =
+      case conn.assigns[:course_id] do
+        nil -> insert(:course)
+        course_id -> Cadet.Repo.get(Cadet.Courses.Course, course_id)
+      end
+
     config = insert(:assessment_config, %{course: course})
     assessment = insert(:assessment, %{is_published: true, course: course, config: config})
     programming_question = insert(:programming_question, %{assessment: assessment})

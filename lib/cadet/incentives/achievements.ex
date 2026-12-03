@@ -90,24 +90,37 @@ defmodule Cadet.Incentives.Achievements do
         {:error, {:bad_request, "No UUID specified in Achievement"}}
 
       uuid ->
-        Achievement
-        |> preload([:prerequisites, :goals])
-        |> Repo.get(uuid)
-        |> (&(&1 || %Achievement{})).()
-        |> Achievement.changeset(attrs)
-        |> Repo.insert_or_update()
-        |> case do
-          result = {:ok, _} ->
-            Logger.info("Successfully upserted achievement #{uuid}")
-            result
+        course_id = attrs[:course_id] || attrs["course_id"]
 
-          {:error, changeset} ->
-            Logger.error(
-              "Failed to upsert achievement #{uuid}: #{full_error_messages(changeset)}"
-            )
+        existing =
+          Achievement
+          |> preload([:prerequisites, :goals])
+          |> Repo.get(uuid)
 
-            {:error, {:bad_request, full_error_messages(changeset)}}
+        if existing && not is_nil(course_id) && existing.course_id != course_id do
+          # An achievement in another course is treated as if it did not exist
+          # for this course, and its uuid cannot be reused.
+          Logger.error("Achievement upsert refused - #{uuid} belongs to another course")
+          {:error, {:bad_request, "Achievement already exists in different course"}}
+        else
+          upsert_checked(existing || %Achievement{}, attrs, uuid)
         end
+    end
+  end
+
+  defp upsert_checked(achievement, attrs, uuid) do
+    achievement
+    |> Achievement.changeset(attrs)
+    |> Repo.insert_or_update()
+    |> case do
+      result = {:ok, _} ->
+        Logger.info("Successfully upserted achievement #{uuid}")
+        result
+
+      {:error, changeset} ->
+        Logger.error("Failed to upsert achievement #{uuid}: #{full_error_messages(changeset)}")
+
+        {:error, {:bad_request, full_error_messages(changeset)}}
     end
   end
 
@@ -126,13 +139,13 @@ defmodule Cadet.Incentives.Achievements do
   @doc """
   Deletes an achievement.
   """
-  @spec delete(Ecto.UUID.t()) ::
+  @spec delete(Ecto.UUID.t(), integer()) ::
           :ok | {:error, {:not_found, String.t()}}
-  def delete(uuid) when is_binary(uuid) do
-    Logger.info("Deleting achievement #{uuid}")
+  def delete(uuid, course_id) when is_binary(uuid) do
+    Logger.info("Deleting achievement #{uuid} in course #{course_id}")
 
     case Achievement
-         |> where(uuid: ^uuid)
+         |> where(uuid: ^uuid, course_id: ^course_id)
          |> Repo.delete_all() do
       {0, _} ->
         Logger.error("Cannot delete achievement #{uuid} - not found")

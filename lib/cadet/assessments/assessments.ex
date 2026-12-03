@@ -411,15 +411,16 @@ defmodule Cadet.Assessments do
 
     role = cr.role
 
+    # Only assessments in the registration's own course are visible through it.
     assessment =
       if role in @open_all_assessment_roles do
         Assessment
-        |> where(id: ^id)
+        |> where(id: ^id, course_id: ^cr.course_id)
         |> preload(:config)
         |> Repo.one()
       else
         Assessment
-        |> where(id: ^id)
+        |> where(id: ^id, course_id: ^cr.course_id)
         |> where(is_published: true)
         |> preload(:config)
         |> Repo.one()
