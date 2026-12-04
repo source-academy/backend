@@ -57,17 +57,13 @@ defmodule CadetWeb.ConnCase do
       group = if tags[:group], do: Factory.insert(:group, course: course), else: nil
 
       course_registration =
-        cond do
-          is_atom(tags[:authenticate]) ->
-            Factory.insert(:course_registration, %{
-              user: user,
-              course: course,
-              role: tags[:authenticate],
-              group: group
-            })
-
-          true ->
-            nil
+        if is_atom(tags[:authenticate]) do
+          Factory.insert(:course_registration, %{
+            user: user,
+            course: course,
+            role: tags[:authenticate],
+            group: group
+          })
         end
 
       # We assign course_id to the conn during testing, so that we can generate the correct
