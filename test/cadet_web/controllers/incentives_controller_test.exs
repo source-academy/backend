@@ -72,33 +72,84 @@ defmodule CadetWeb.IncentivesControllerTest do
 
   describe "POST v2/coures/:course_id/self/goals/:uuid/progress" do
     @tag authenticate: :student
-    test "succeeds if authenticated", %{conn: conn} do
+    test "counts one occurrence per request, ignoring the client's values", %{conn: conn} do
       course_reg = conn.assigns.test_cr
-      uuid = UUID.generate()
+      goal = insert_goal(course_reg, "Event", 2)
+
+      post_progress(conn, course_reg, goal, %{count: 100, completed: true}) |> response(204)
+      assert [%{progress: [%{count: 1, completed: false}]}] = Goals.get_with_progress(course_reg)
+
+      post_progress(conn, course_reg, goal, %{count: 0, completed: false}) |> response(204)
+      assert [%{progress: [%{count: 2, completed: true}]}] = Goals.get_with_progress(course_reg)
+
+      # Capped at the target: achievements only give XP when count equals the target.
+      post_progress(conn, course_reg, goal, %{count: 0, completed: false}) |> response(204)
+      assert [%{progress: [%{count: 2, completed: true}]}] = Goals.get_with_progress(course_reg)
+    end
+
+    @tag authenticate: :student
+    test "a goal with target 1 is completed by the first event", %{conn: conn} do
+      course_reg = conn.assigns.test_cr
+      goal = insert_goal(course_reg, "Event", 1)
+
+      post_progress(conn, course_reg, goal, %{count: 0, completed: false}) |> response(204)
+      assert [%{progress: [%{count: 1, completed: true}]}] = Goals.get_with_progress(course_reg)
+    end
+
+    @tag authenticate: :student
+    test "events before the release or after the deadline are not counted", %{conn: conn} do
+      course_reg = conn.assigns.test_cr
+      future = DateTime.utc_now() |> DateTime.add(1, :day) |> DateTime.to_iso8601()
+      past = DateTime.utc_now() |> DateTime.add(-1, :day) |> DateTime.to_iso8601()
+
+      for meta <- [
+            %{"type" => "Event", "release" => future},
+            %{"type" => "Event", "deadline" => past}
+          ] do
+        goal = insert_goal(course_reg, "Event", 3, meta)
+        post_progress(conn, course_reg, goal, %{count: 3, completed: true}) |> response(204)
+
+        assert Repo.get_by(GoalProgress, goal_uuid: goal.uuid, course_reg_id: course_reg.id) ==
+                 nil
+      end
+
+      open_goal =
+        insert_goal(course_reg, "Event", 3, %{
+          "type" => "Event",
+          "release" => past,
+          "deadline" => future
+        })
+
+      post_progress(conn, course_reg, open_goal, %{count: 3, completed: true}) |> response(204)
+
+      assert %GoalProgress{count: 1, completed: false} =
+               Repo.get_by(GoalProgress, goal_uuid: open_goal.uuid, course_reg_id: course_reg.id)
+    end
+
+    @tag authenticate: :student
+    test "403 for goals that are not event goals, e.g. staff awarded manual goals", %{
+      conn: conn
+    } do
+      course_reg = conn.assigns.test_cr
+      goal = insert_goal(course_reg, "Manual", 1)
+
+      post_progress(conn, course_reg, goal, %{count: 1, completed: true}) |> response(403)
+      assert [%{progress: []}] = Goals.get_with_progress(course_reg)
+    end
+
+    @tag authenticate: :student
+    test "400 for a goal in another course", %{conn: conn} do
+      course_reg = conn.assigns.test_cr
+      other = insert(:course)
 
       goal =
         insert(
           :goal,
-          Map.merge(goal_literal(5), %{
-            course: course_reg.course,
-            course_id: course_reg.course_id,
-            uuid: uuid
-          })
+          Map.merge(goal_literal(5), %{course: other, course_id: other.id, type: "Event"})
         )
 
-      conn
-      |> post(build_url_goals(course_reg.course_id, goal.uuid), %{
-        "progress" => %{
-          count: 100,
-          completed: false,
-          course_reg_id: course_reg.id,
-          uuid: goal.uuid
-        }
-      })
-      |> response(204)
-
-      retrieved_goal = Goals.get_with_progress(course_reg)
-      assert [%{progress: [%{count: 100, completed: false}]}] = retrieved_goal
+      post_progress(conn, course_reg, goal, %{count: 1, completed: true}) |> response(400)
+      assert Repo.get_by(GoalProgress, goal_uuid: goal.uuid) == nil
     end
 
     test "401 if unauthenticated", %{conn: conn} do
@@ -117,6 +168,26 @@ defmodule CadetWeb.IncentivesControllerTest do
       })
       |> response(401)
     end
+  end
+
+  defp insert_goal(course_reg, type, target_count, meta \\ %{}) do
+    insert(
+      :goal,
+      Map.merge(goal_literal(5), %{
+        course: course_reg.course,
+        course_id: course_reg.course_id,
+        uuid: UUID.generate(),
+        type: type,
+        target_count: target_count,
+        meta: meta
+      })
+    )
+  end
+
+  defp post_progress(conn, course_reg, goal, values) do
+    post(conn, build_url_goals(course_reg.course_id, goal.uuid), %{
+      "progress" => Map.merge(values, %{course_reg_id: course_reg.id, uuid: goal.uuid})
+    })
   end
 
   defp build_url_achievements(course_id),
