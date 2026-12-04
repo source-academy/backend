@@ -27,7 +27,7 @@
       # If you create your own checks, you must specify the source files for
       # them here, so they can be loaded by Credo before running the analysis.
       #
-      requires: [],
+      requires: [".credo/checks/**/*.ex"],
       #
       # If you want to enforce a style guide and need a more traditional linting
       # experience, you can change `strict` to `true` below:
@@ -73,6 +73,7 @@
         # set this value to 0 (zero).
         #
         {Credo.Check.Design.TagTODO, exit_status: 0},
+        {Cadet.Credo.TodoWithoutIssue, []},
         {Credo.Check.Design.TagFIXME},
         {Credo.Check.Readability.AliasOrder, false},
         {Credo.Check.Readability.FunctionNames},

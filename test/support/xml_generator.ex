@@ -3,14 +3,14 @@ defmodule Cadet.Test.XMLGenerator do
   This module contains functions to produce sample XML codes in accordance to
   the specification (xml_api.rst).
 
-  # TODO: Refactor using macros
+  TODO(#1425): Refactor using macros
   """
 
   alias Cadet.Assessments.{Assessment, Question}
 
   import XmlBuilder
 
-  # TODO: refactor in smaller functions
+  # TODO(#1425): refactor in smaller functions
   @spec generate_xml_for(Assessment.t(), [Question.t()], [{atom(), any()}]) :: String.t()
   def generate_xml_for(
         assessment = %Assessment{},

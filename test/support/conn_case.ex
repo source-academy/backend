@@ -66,10 +66,6 @@ defmodule CadetWeb.ConnCase do
               group: group
             })
 
-          # :TODO: This is_map case has not been handled. To recheck in the future.
-          is_map(tags[:authenticate]) ->
-            Factory.insert(:course_registration, tags[:authenticate])
-
           true ->
             nil
         end
