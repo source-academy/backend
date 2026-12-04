@@ -57,21 +57,13 @@ defmodule CadetWeb.ConnCase do
       group = if tags[:group], do: Factory.insert(:group, course: course), else: nil
 
       course_registration =
-        cond do
-          is_atom(tags[:authenticate]) ->
-            Factory.insert(:course_registration, %{
-              user: user,
-              course: course,
-              role: tags[:authenticate],
-              group: group
-            })
-
-          # :TODO: This is_map case has not been handled. To recheck in the future.
-          is_map(tags[:authenticate]) ->
-            Factory.insert(:course_registration, tags[:authenticate])
-
-          true ->
-            nil
+        if is_atom(tags[:authenticate]) do
+          Factory.insert(:course_registration, %{
+            user: user,
+            course: course,
+            role: tags[:authenticate],
+            group: group
+          })
         end
 
       # We assign course_id to the conn during testing, so that we can generate the correct

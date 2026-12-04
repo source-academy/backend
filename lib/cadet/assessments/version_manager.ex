@@ -232,7 +232,7 @@ defmodule Cadet.Assessments.VersionManager do
     Cadet.Assessments.find_team(assessment_id, cr_id)
   end
 
-  # TODO: Deduplicate with assessments.ex via helper
+  # TODO(#1425): Deduplicate with assessments.ex via helper
   # These are hardcoded to programming question types only
 
   defp build_answer_content(raw_content, :programming) do
