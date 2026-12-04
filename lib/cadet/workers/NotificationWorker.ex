@@ -35,26 +35,6 @@ defmodule Cadet.Workers.NotificationWorker do
     end
   end
 
-  # Returns true if user preference matches the job's time option.
-  # If user has made no preference, the default time option is used instead
-  def is_user_time_option_matched(
-        notification_type_id,
-        assessment_config_id,
-        course_reg_id,
-        time_option_minutes
-      ) do
-    pref = Notifications.get_notification_preference(notification_type_id, course_reg_id)
-
-    if is_nil(pref) or is_nil(pref.time_option) do
-      Notifications.get_default_time_option_for_assessment!(
-        assessment_config_id,
-        notification_type_id
-      ).minutes == time_option_minutes
-    else
-      pref.time_option.minutes == time_option_minutes
-    end
-  end
-
   @impl Oban.Worker
   def perform(%Oban.Job{
         args: %{"notification_type" => notification_type} = _args
