@@ -294,10 +294,6 @@ defmodule CadetWeb.UserController do
           properties do
             userId(:integer, "User's ID", required: true)
             name(:string, "Full name of the user", required: true)
-
-            superAdmin(:boolean, "Whether the user is a super admin (can create courses)",
-              required: true
-            )
           end
         end,
       CourseRegistration:

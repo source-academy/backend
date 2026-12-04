@@ -15,7 +15,6 @@ defmodule CadetWeb.UserView do
       user: %{
         userId: user.id,
         name: user.name,
-        superAdmin: user.super_admin == true,
         courses: render_many(courses, CadetWeb.UserView, "courses.json", as: :cr)
       },
       courseRegistration:

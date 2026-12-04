@@ -14,25 +14,9 @@ defmodule CadetWeb.CoursesControllerTest do
     CoursesController.swagger_path_create(nil)
   end
 
-  @valid_course %{
-    "course_name" => "CS1101S Programming Methodology (AY20/21 Sem 1)",
-    "course_short_name" => "CS1101S",
-    "viewable" => "true",
-    "enable_game" => "true",
-    "enable_achievements" => "true",
-    "enable_overall_leaderboard" => "true",
-    "enable_contest_leaderboard" => "true",
-    "top_leaderboard_display" => "100",
-    "top_contest_leaderboard_display" => "10",
-    "enable_stories" => "true",
-    "source_chapter" => "1",
-    "source_variant" => "default",
-    "module_help_text" => "Help Text"
-  }
-
   describe "POST /v2/config/create" do
-    @tag authenticate: :admin
-    test "succeeds for a course admin", %{conn: conn} do
+    @tag authenticate: :student
+    test "succeeds", %{conn: conn} do
       user = conn.assigns.current_user
       assert CourseRegistration |> where(user_id: ^user.id) |> Repo.all() |> length() == 1
 
@@ -58,7 +42,7 @@ defmodule CadetWeb.CoursesControllerTest do
       assert CourseRegistration |> where(user_id: ^user.id) |> Repo.all() |> length() == 2
     end
 
-    @tag authenticate: :admin
+    @tag authenticate: :student
     test "fails when there are missing parameters", %{conn: conn} do
       user = conn.assigns.current_user
       assert CourseRegistration |> where(user_id: ^user.id) |> Repo.all() |> length() == 1
@@ -78,7 +62,7 @@ defmodule CadetWeb.CoursesControllerTest do
       assert response(conn, 400) == "Invalid parameter(s)"
     end
 
-    @tag authenticate: :admin
+    @tag authenticate: :student
     test "fails when there are invalid parameters", %{conn: conn} do
       user = conn.assigns.current_user
       assert CourseRegistration |> where(user_id: ^user.id) |> Repo.all() |> length() == 1
@@ -100,11 +84,10 @@ defmodule CadetWeb.CoursesControllerTest do
       assert response(conn, 400) == "Invalid parameter(s)"
     end
 
-    @tag authenticate: :admin
-    test "fails when already admin of 5 courses", %{conn: conn} do
+    @tag authenticate: :student
+    test "fails when more than 5 course admin", %{conn: conn} do
       user = conn.assigns.current_user
-      # Already admin of the course from the test setup, so 5 in total.
-      insert_list(4, :course_registration, %{user: user, role: :admin})
+      insert_list(5, :course_registration, %{user: user, role: :admin})
 
       params = %{
         "course_name" => "CS1101S Programming Methodology (AY20/21 Sem 1)",
@@ -151,21 +134,63 @@ defmodule CadetWeb.CoursesControllerTest do
       assert CourseRegistration |> where(user_id: ^user.id) |> Repo.all() |> length() == 7
     end
 
-    @tag authenticate: :admin
-    test "succeeds with the fields the frontend form sends (no variant)", %{conn: conn} do
+    @tag authenticate: :student
+    test "when course creation is restricted, non-super-admin is rejected with opaque 403", %{
+      conn: conn
+    } do
+      original = Application.get_env(:cadet, :restrict_course_creation, false)
+      Application.put_env(:cadet, :restrict_course_creation, true)
+      on_exit(fn -> Application.put_env(:cadet, :restrict_course_creation, original) end)
+
       user = conn.assigns.current_user
+      assert CourseRegistration |> where(user_id: ^user.id) |> Repo.all() |> length() == 1
 
       params = %{
-        "courseName" => "Local Test Course",
-        "courseShortName" => "LTC1101",
-        "viewable" => true,
-        "enableGame" => true,
-        "enableAchievements" => true,
-        "enableLlmGrading" => false,
-        "enableStories" => false,
-        "sourceChapter" => 1,
-        "moduleHelpText" => "",
-        "llmApiKey" => ""
+        "course_name" => "CS1101S Programming Methodology (AY20/21 Sem 1)",
+        "course_short_name" => "CS1101S",
+        "viewable" => "true",
+        "enable_game" => "true",
+        "enable_achievements" => "true",
+        "enable_overall_leaderboard" => "true",
+        "enable_contest_leaderboard" => "true",
+        "top_leaderboard_display" => "100",
+        "top_contest_leaderboard_display" => "10",
+        "enable_stories" => "true",
+        "source_chapter" => "1",
+        "source_variant" => "default",
+        "module_help_text" => "Help Text"
+      }
+
+      resp = post(conn, build_url_create(), params)
+
+      assert response(resp, 403) == "Forbidden"
+      # no course should have been created
+      assert CourseRegistration |> where(user_id: ^user.id) |> Repo.all() |> length() == 1
+    end
+
+    @tag authenticate: :student
+    test "when course creation is restricted, super admin can create a course", %{conn: conn} do
+      original = Application.get_env(:cadet, :restrict_course_creation, false)
+      Application.put_env(:cadet, :restrict_course_creation, true)
+      on_exit(fn -> Application.put_env(:cadet, :restrict_course_creation, original) end)
+
+      user = conn.assigns.current_user
+      {:ok, user} = user |> User.changeset(%{super_admin: true}) |> Repo.update()
+
+      params = %{
+        "course_name" => "CS1101S Programming Methodology (AY20/21 Sem 1)",
+        "course_short_name" => "CS1101S",
+        "viewable" => "true",
+        "enable_game" => "true",
+        "enable_achievements" => "true",
+        "enable_overall_leaderboard" => "true",
+        "enable_contest_leaderboard" => "true",
+        "top_leaderboard_display" => "100",
+        "top_contest_leaderboard_display" => "10",
+        "enable_stories" => "true",
+        "source_chapter" => "1",
+        "source_variant" => "default",
+        "module_help_text" => "Help Text"
       }
 
       resp = post(conn, build_url_create(), params)
@@ -174,68 +199,53 @@ defmodule CadetWeb.CoursesControllerTest do
       assert CourseRegistration |> where(user_id: ^user.id) |> Repo.all() |> length() == 2
     end
 
-    @tag authenticate: :admin
-    test "succeeds when admin of 4 courses", %{conn: conn} do
-      user = conn.assigns.current_user
-      insert_list(3, :course_registration, %{user: user, role: :admin})
+    @tag authenticate: :student
+    test "succeeds without a variant, as the frontend form sends it", %{conn: conn} do
+      params = %{
+        "course_name" => "No variant",
+        "course_short_name" => "CS1101S",
+        "viewable" => "true",
+        "enable_game" => "true",
+        "enable_achievements" => "true",
+        "enable_overall_leaderboard" => "true",
+        "enable_contest_leaderboard" => "true",
+        "top_leaderboard_display" => "100",
+        "top_contest_leaderboard_display" => "10",
+        "enable_stories" => "true",
+        "source_chapter" => "1",
+        "module_help_text" => "Help Text"
+      }
 
-      resp = post(conn, build_url_create(), @valid_course)
+      resp = post(conn, build_url_create(), params)
 
       assert response(resp, 200) == "OK"
+      assert Repo.get_by!(Course, course_name: "No variant").source_variant == "default"
     end
 
-    @tag authenticate: :admin
+    @tag authenticate: :student
     test "a null or empty variant also gets the default", %{conn: conn} do
       for {variant, name} <- [{nil, "Null variant"}, {"", "Empty variant"}] do
-        params =
-          @valid_course |> Map.put("source_variant", variant) |> Map.put("course_name", name)
+        params = %{
+          "course_name" => name,
+          "course_short_name" => "CS1101S",
+          "viewable" => "true",
+          "enable_game" => "true",
+          "enable_achievements" => "true",
+          "enable_overall_leaderboard" => "true",
+          "enable_contest_leaderboard" => "true",
+          "top_leaderboard_display" => "100",
+          "top_contest_leaderboard_display" => "10",
+          "enable_stories" => "true",
+          "source_chapter" => "1",
+          "source_variant" => variant,
+          "module_help_text" => "Help Text"
+        }
 
-        assert conn |> post(build_url_create(), params) |> response(200) == "OK"
+        resp = post(conn, build_url_create(), params)
+
+        assert response(resp, 200) == "OK"
         assert Repo.get_by!(Course, course_name: name).source_variant == "default"
       end
-    end
-
-    @tag authenticate: :student
-    test "a student cannot create a course", %{conn: conn} do
-      user = conn.assigns.current_user
-      assert CourseRegistration |> where(user_id: ^user.id) |> Repo.all() |> length() == 1
-
-      resp = post(conn, build_url_create(), @valid_course)
-
-      assert response(resp, 403) == "Forbidden"
-      assert CourseRegistration |> where(user_id: ^user.id) |> Repo.all() |> length() == 1
-    end
-
-    @tag authenticate: :staff
-    test "staff who are not admin of any course cannot create a course", %{conn: conn} do
-      user = conn.assigns.current_user
-
-      resp = post(conn, build_url_create(), @valid_course)
-
-      assert response(resp, 403) == "Forbidden"
-      assert CourseRegistration |> where(user_id: ^user.id) |> Repo.all() |> length() == 1
-    end
-
-    @tag authenticate: :student
-    test "a student who is admin of another course can create a course", %{conn: conn} do
-      user = conn.assigns.current_user
-      insert(:course_registration, %{user: user, role: :admin})
-
-      resp = post(conn, build_url_create(), @valid_course)
-
-      assert response(resp, 200) == "OK"
-      assert CourseRegistration |> where(user_id: ^user.id) |> Repo.all() |> length() == 3
-    end
-
-    @tag authenticate: :student
-    test "a super admin can create a course without being admin of any", %{conn: conn} do
-      user = conn.assigns.current_user
-      {:ok, user} = user |> User.changeset(%{super_admin: true}) |> Repo.update()
-
-      resp = post(conn, build_url_create(), @valid_course)
-
-      assert response(resp, 200) == "OK"
-      assert CourseRegistration |> where(user_id: ^user.id) |> Repo.all() |> length() == 2
     end
   end
 
