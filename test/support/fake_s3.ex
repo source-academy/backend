@@ -60,7 +60,7 @@ defmodule Cadet.Test.FakeS3 do
   def requests(%{log: log}), do: log |> Agent.get(& &1) |> Enum.reverse()
 
   @doc "S3's ETag for one part with `contents`: the hex MD5."
-  def part_etag(contents), do: :crypto.hash(:md5, contents) |> Base.encode16(case: :lower)
+  def part_etag(contents), do: Base.encode16(:crypto.hash(:md5, contents), case: :lower)
 
   @doc """
   Asserts that exactly one object was uploaded, to `path` (`/bucket/key`), with `contents`:
@@ -128,7 +128,7 @@ defmodule Cadet.Test.FakeS3 do
       |> Regex.scan(complete_body, capture: :all_but_first)
       |> Enum.map(fn [hex] -> Base.decode16!(hex, case: :lower) end)
 
-    "#{:crypto.hash(:md5, digests) |> Base.encode16(case: :lower)}-#{length(digests)}"
+    "#{Base.encode16(:crypto.hash(:md5, digests), case: :lower)}-#{length(digests)}"
   end
 
   defp read_all(conn, acc) do

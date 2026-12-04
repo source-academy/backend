@@ -69,7 +69,7 @@ defmodule Cadet.Assets.Assets do
         digests -> digests
       end
 
-    digest = :crypto.hash(:md5, part_digests) |> Base.encode16(case: :lower)
+    digest = Base.encode16(:crypto.hash(:md5, part_digests), case: :lower)
     "#{digest}-#{length(part_digests)}"
   end
 
