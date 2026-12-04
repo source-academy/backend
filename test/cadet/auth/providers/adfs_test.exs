@@ -22,7 +22,7 @@ defmodule Cadet.Auth.Providers.ADFSTest do
   """
 
   use ExUnit.Case, async: true
-  use ExVCR.Mock, adapter: ExVCR.Adapter.Hackney
+  use ExVCR.Mock, adapter: Cadet.Test.ExVCRHackney
 
   alias Cadet.Auth.Providers.ADFS
 

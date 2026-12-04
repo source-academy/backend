@@ -85,6 +85,14 @@ config :sentry,
   root_source_code_path: File.cwd!(),
   context_lines: 5
 
+# tzdata's built-in HTTP client only works with hackney 1.x (see Cadet.TzdataHTTPClient)
+config :tzdata, :http_client, Cadet.TzdataHTTPClient
+
+# hackney 4 negotiates HTTP/2 by default, which changes response headers to lower case;
+# some libraries (e.g. Sentry's rate-limit handling) look headers up with exact case.
+# Keep HTTP/1.1, as with hackney 1.x.
+config :hackney, default_protocols: [:http1]
+
 # Configure Phoenix Swagger
 config :cadet, :phoenix_swagger,
   swagger_files: %{
