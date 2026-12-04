@@ -1276,6 +1276,7 @@ defmodule Cadet.Assessments do
     Question
     |> where(type: :voting)
     |> where(assessment_id: ^assessment_id)
+    |> preload(:assessment)
     |> Repo.one()
   end
 
@@ -2189,7 +2190,7 @@ defmodule Cadet.Assessments do
             if is_nil(question_id) do
               []
             else
-              if leaderboard_open?(assessment, q) or role in @open_all_assessment_roles do
+              if contest_leaderboard_visible?(assessment, q, role) do
                 fetch_top_popular_score_answers(question_id, visible_entries)
               else
                 []
@@ -2200,7 +2201,7 @@ defmodule Cadet.Assessments do
             if is_nil(question_id) do
               []
             else
-              if leaderboard_open?(assessment, q) or role in @open_all_assessment_roles do
+              if contest_leaderboard_visible?(assessment, q, role) do
                 fetch_top_relative_score_answers(question_id, visible_entries)
               else
                 []
@@ -2255,11 +2256,20 @@ defmodule Cadet.Assessments do
     end
   end
 
+  @doc """
+  Whether a contest's score and popular vote leaderboards may be shown to a user with `role`.
+  Staff and admins always see them; students only once the voting assessment has closed and
+  its `reveal_hours` have passed. Used by the assessment page and the leaderboard endpoints.
+  """
+  def contest_leaderboard_visible?(voting_assessment, voting_question, role) do
+    role in @open_all_assessment_roles or leaderboard_open?(voting_assessment, voting_question)
+  end
+
   defp leaderboard_open?(assessment, voting_question) do
     DateTime.compare(
       DateTime.add(
         assessment.close_at,
-        voting_question.question["reveal_hours"],
+        voting_question.question["reveal_hours"] || 0,
         :hour
       ),
       DateTime.utc_now()

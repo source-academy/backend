@@ -126,25 +126,16 @@ defmodule CadetWeb.AssessmentsController do
 
     case {:voting_question, Assessments.get_contest_voting_question(assessment_id)} do
       {:voting_question, voting_question} when not is_nil(voting_question) ->
-        question_id = Assessments.fetch_associated_contest_question_id(course_id, voting_question)
-
-        result =
-          question_id
-          |> Assessments.fetch_top_relative_score_answers(count)
-          |> Enum.map(fn entry ->
-            updated_entry = %{
-              entry
-              | answer: entry.answer["code"]
-            }
-
-            AssessmentsHelpers.build_contest_leaderboard_entry(updated_entry)
-          end)
-
-        Logger.info(
-          "Successfully fetched contest score leaderboard for assessment #{assessment_id}."
-        )
-
-        json(conn, %{leaderboard: result})
+        if Assessments.contest_leaderboard_visible?(
+             voting_question.assessment,
+             voting_question,
+             conn.assigns.course_reg.role
+           ) do
+          score_leaderboard(conn, course_id, voting_question, count)
+        else
+          # Hidden from students until voting has closed and the reveal time has passed.
+          json(conn, %{leaderboard: []})
+        end
 
       {:voting_question, nil} ->
         Logger.error("Assessment #{assessment_id} is not a contest voting assessment.")
@@ -167,25 +158,16 @@ defmodule CadetWeb.AssessmentsController do
 
     case {:voting_question, Assessments.get_contest_voting_question(assessment_id)} do
       {:voting_question, voting_question} when not is_nil(voting_question) ->
-        question_id = Assessments.fetch_associated_contest_question_id(course_id, voting_question)
-
-        result =
-          question_id
-          |> Assessments.fetch_top_popular_score_answers(count)
-          |> Enum.map(fn entry ->
-            updated_entry = %{
-              entry
-              | answer: entry.answer["code"]
-            }
-
-            AssessmentsHelpers.build_popular_leaderboard_entry(updated_entry)
-          end)
-
-        Logger.info(
-          "Successfully fetched contest popular leaderboard for assessment #{assessment_id}."
-        )
-
-        json(conn, %{leaderboard: result})
+        if Assessments.contest_leaderboard_visible?(
+             voting_question.assessment,
+             voting_question,
+             conn.assigns.course_reg.role
+           ) do
+          popular_leaderboard(conn, course_id, voting_question, count)
+        else
+          # Hidden from students until voting has closed and the reveal time has passed.
+          json(conn, %{leaderboard: []})
+        end
 
       {:voting_question, nil} ->
         Logger.error("Assessment #{assessment_id} is not a contest voting assessment.")
@@ -194,6 +176,50 @@ defmodule CadetWeb.AssessmentsController do
         |> put_status(:not_found)
         |> text("Not a contest voting assessment")
     end
+  end
+
+  defp score_leaderboard(conn, course_id, voting_question, count) do
+    question_id = Assessments.fetch_associated_contest_question_id(course_id, voting_question)
+
+    result =
+      question_id
+      |> Assessments.fetch_top_relative_score_answers(count)
+      |> Enum.map(fn entry ->
+        updated_entry = %{
+          entry
+          | answer: entry.answer["code"]
+        }
+
+        AssessmentsHelpers.build_contest_leaderboard_entry(updated_entry)
+      end)
+
+    Logger.info(
+      "Successfully fetched contest score leaderboard for assessment #{voting_question.assessment_id}."
+    )
+
+    json(conn, %{leaderboard: result})
+  end
+
+  defp popular_leaderboard(conn, course_id, voting_question, count) do
+    question_id = Assessments.fetch_associated_contest_question_id(course_id, voting_question)
+
+    result =
+      question_id
+      |> Assessments.fetch_top_popular_score_answers(count)
+      |> Enum.map(fn entry ->
+        updated_entry = %{
+          entry
+          | answer: entry.answer["code"]
+        }
+
+        AssessmentsHelpers.build_popular_leaderboard_entry(updated_entry)
+      end)
+
+    Logger.info(
+      "Successfully fetched contest popular leaderboard for assessment #{voting_question.assessment_id}."
+    )
+
+    json(conn, %{leaderboard: result})
   end
 
   def get_all_contests(conn, %{"course_id" => course_id}) do
