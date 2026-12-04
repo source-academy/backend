@@ -15,7 +15,7 @@ defmodule CadetWeb.CoursesControllerTest do
   end
 
   describe "POST /v2/config/create" do
-    @tag authenticate: :student
+    @tag authenticate: :admin
     test "succeeds", %{conn: conn} do
       user = conn.assigns.current_user
       assert CourseRegistration |> where(user_id: ^user.id) |> Repo.all() |> length() == 1
@@ -42,7 +42,7 @@ defmodule CadetWeb.CoursesControllerTest do
       assert CourseRegistration |> where(user_id: ^user.id) |> Repo.all() |> length() == 2
     end
 
-    @tag authenticate: :student
+    @tag authenticate: :admin
     test "fails when there are missing parameters", %{conn: conn} do
       user = conn.assigns.current_user
       assert CourseRegistration |> where(user_id: ^user.id) |> Repo.all() |> length() == 1
@@ -62,7 +62,7 @@ defmodule CadetWeb.CoursesControllerTest do
       assert response(conn, 400) == "Invalid parameter(s)"
     end
 
-    @tag authenticate: :student
+    @tag authenticate: :admin
     test "fails when there are invalid parameters", %{conn: conn} do
       user = conn.assigns.current_user
       assert CourseRegistration |> where(user_id: ^user.id) |> Repo.all() |> length() == 1
@@ -199,7 +199,7 @@ defmodule CadetWeb.CoursesControllerTest do
       assert CourseRegistration |> where(user_id: ^user.id) |> Repo.all() |> length() == 2
     end
 
-    @tag authenticate: :student
+    @tag authenticate: :admin
     test "succeeds without a variant, as the frontend form sends it", %{conn: conn} do
       params = %{
         "course_name" => "No variant",
@@ -222,7 +222,7 @@ defmodule CadetWeb.CoursesControllerTest do
       assert Repo.get_by!(Course, course_name: "No variant").source_variant == "default"
     end
 
-    @tag authenticate: :student
+    @tag authenticate: :admin
     test "a null or empty variant also gets the default", %{conn: conn} do
       for {variant, name} <- [{nil, "Null variant"}, {"", "Empty variant"}] do
         params = %{
@@ -246,6 +246,25 @@ defmodule CadetWeb.CoursesControllerTest do
         assert response(resp, 200) == "OK"
         assert Repo.get_by!(Course, course_name: name).source_variant == "default"
       end
+    end
+  end
+
+  describe "POST /v2/config/create, without the restriction" do
+    @tag authenticate: :student
+    test "a student who is not admin of any course is rejected with opaque 403", %{conn: conn} do
+      user = conn.assigns.current_user
+
+      resp = post(conn, build_url_create(), %{"course_name" => "Student course"})
+
+      assert response(resp, 403) == "Forbidden"
+      assert CourseRegistration |> where(user_id: ^user.id) |> Repo.all() |> length() == 1
+    end
+
+    @tag authenticate: :staff
+    test "staff who are not admin of any course are rejected with opaque 403", %{conn: conn} do
+      resp = post(conn, build_url_create(), %{"course_name" => "Staff course"})
+
+      assert response(resp, 403) == "Forbidden"
     end
   end
 
