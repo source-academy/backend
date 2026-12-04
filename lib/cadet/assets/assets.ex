@@ -18,18 +18,30 @@ defmodule Cadet.Assets.Assets do
       if object_exists?(prefix, folder_name, file_name) do
         {:error, {:bad_request, "File already exists"}}
       else
-        file = upload_params.path
-
         s3_path = "#{prefix}#{folder_name}/#{file_name}"
 
-        file
-        |> Upload.stream_file()
-        |> S3.upload(bucket(), s3_path)
-        |> ExAws.request!()
+        upload_file(upload_params.path, s3_path, fn ->
+          object_exists?(prefix, folder_name, file_name)
+        end)
 
         "https://#{bucket()}.s3.amazonaws.com/#{s3_path}"
       end
     end
+  end
+
+  # While S3 completes a multipart upload it may send whitespace before the XML response to
+  # keep the connection open, and ex_aws_s3 then fails to parse a response for an upload that
+  # succeeded. If the request raises or exits, check whether the object is now stored; only if
+  # it is not is the failure passed on.
+  defp upload_file(path, s3_path, stored?) do
+    path
+    |> Upload.stream_file()
+    |> S3.upload(bucket(), s3_path)
+    |> ExAws.request!()
+  rescue
+    error -> if stored?.(), do: :ok, else: reraise(error, __STACKTRACE__)
+  catch
+    :exit, reason -> if stored?.(), do: :ok, else: exit(reason)
   end
 
   def list_assets(prefix, folder_name) do
