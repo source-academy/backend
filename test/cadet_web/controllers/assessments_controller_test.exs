@@ -1838,7 +1838,7 @@ defmodule CadetWeb.AssessmentsControllerTest do
 
   describe "GET /:assessment_id/contest_popular_leaderboard" do
     @tag authenticate: :student
-    test "successful", %{conn: conn, courses: %{course1: course1}} do
+    test "successful once voting has closed", %{conn: conn, courses: %{course1: course1}} do
       user = conn.assigns[:current_user]
       test_cr = insert(:course_registration, %{course: course1, role: :student, user: user})
       conn = assign(conn, :test_cr, test_cr)
@@ -1864,7 +1864,13 @@ defmodule CadetWeb.AssessmentsControllerTest do
           })
         )
 
-      voting_assessment = insert(:assessment, %{course: course, config: config})
+      # Voting closed long enough ago that the reveal time (48 hours) has passed.
+      voting_assessment =
+        insert(:assessment, %{
+          course: course,
+          config: config,
+          close_at: DateTime.add(DateTime.utc_now(), -5, :day)
+        })
 
       insert(
         :voting_question,
@@ -1902,7 +1908,7 @@ defmodule CadetWeb.AssessmentsControllerTest do
 
   describe "GET /:assessment_id/contest_score_leaderboard" do
     @tag authenticate: :student
-    test "successful", %{conn: conn, courses: %{course1: course1}} do
+    test "successful once voting has closed", %{conn: conn, courses: %{course1: course1}} do
       user = conn.assigns[:current_user]
       test_cr = insert(:course_registration, %{course: course1, role: :student, user: user})
       conn = assign(conn, :test_cr, test_cr)
@@ -1928,7 +1934,13 @@ defmodule CadetWeb.AssessmentsControllerTest do
           })
         )
 
-      voting_assessment = insert(:assessment, %{course: course, config: config})
+      # Voting closed long enough ago that the reveal time (48 hours) has passed.
+      voting_assessment =
+        insert(:assessment, %{
+          course: course,
+          config: config,
+          close_at: DateTime.add(DateTime.utc_now(), -5, :day)
+        })
 
       insert(
         :voting_question,
@@ -1961,6 +1973,62 @@ defmodule CadetWeb.AssessmentsControllerTest do
         |> json_response(200)
 
       assert expected == resp["leaderboard"]
+    end
+  end
+
+  describe "contest leaderboards while voting is open" do
+    setup %{courses: %{course1: course}} do
+      config = insert(:assessment_config, %{course: course})
+      contest_assessment = insert(:assessment, %{course: course, config: config})
+      contest_question = insert(:programming_question, %{assessment: contest_assessment})
+      student = insert(:course_registration, %{course: course, role: :student})
+      submission = insert(:submission, %{assessment: contest_assessment, student: student})
+
+      insert(:answer, %{
+        question: contest_question,
+        submission: submission,
+        relative_score: 10.0,
+        popular_score: 10.0,
+        answer: build(:programming_answer)
+      })
+
+      # Closed an hour ago, so still inside the 48 hour reveal window.
+      voting_assessment =
+        insert(:assessment, %{
+          course: course,
+          config: config,
+          close_at: DateTime.add(DateTime.utc_now(), -1, :hour)
+        })
+
+      insert(:voting_question, %{
+        question: build(:voting_question_content, contest_number: contest_assessment.number),
+        assessment: voting_assessment
+      })
+
+      %{course: course, voting_assessment: voting_assessment}
+    end
+
+    for role <- [:student, :staff, :admin] do
+      @tag authenticate: role
+      test "#{role} sees #{if role == :student, do: "no entries", else: "the entries"}", %{
+        conn: conn,
+        course: course,
+        voting_assessment: voting_assessment
+      } do
+        user = conn.assigns[:current_user]
+        role = unquote(role)
+        cr = insert(:course_registration, %{course: course, role: role, user: user})
+        conn = assign(conn, :test_cr, cr)
+        expected_count = if role == :student, do: 0, else: 1
+
+        for url <- [
+              build_score_leaderboard_url(course.id, voting_assessment.id, %{"count" => 10}),
+              build_popular_leaderboard_url(course.id, voting_assessment.id, %{"count" => 10})
+            ] do
+          resp = conn |> get(url) |> json_response(200)
+          assert length(resp["leaderboard"]) == expected_count
+        end
+      end
     end
   end
 
