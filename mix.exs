@@ -62,7 +62,7 @@ defmodule Cadet.Mixfile do
       {:corsica, "~> 2.1"},
       {:csv, "~> 3.2"},
       {:ecto_enum, "~> 1.4"},
-      {:ex_aws, "~> 2.5", override: true},
+      {:ex_aws, "~> 2.8", override: true},
       {:ex_aws_lambda, "~> 2.1"},
       {:ex_aws_s3, "~> 2.4"},
       {:ex_aws_secretsmanager, "~> 2.0"},
@@ -72,8 +72,13 @@ defmodule Cadet.Mixfile do
       {:ex_rated, "~> 2.0"},
       {:guardian, "~> 2.4"},
       {:guardian_db, "~> 2.1"},
-      {:hackney, "~> 1.25"},
-      {:httpoison, "~> 2.3", override: true},
+      # hackney 1.x has open advisories (#1395). arc, sentry and tzdata still ask for
+      # hackney 1.x, hence the override. sentry's hackney client works on 4.x; tzdata uses
+      # Cadet.TzdataHTTPClient (config.exs); arc only calls hackney to download an
+      # attachment from a URL, which needs `allow_urls: true` in cast_attachments, and we
+      # never set it.
+      {:hackney, "~> 4.12", override: true},
+      {:httpoison, "~> 3.0", override: true},
       {:jason, "~> 1.4"},
       {:openai, "~> 0.6.2"},
       {:openid_connect, "~> 0.2"},
@@ -97,7 +102,7 @@ defmodule Cadet.Mixfile do
       {:oban, "~> 2.23"},
 
       # development dependencies
-      {:configparser_ex, "~> 4.0", only: [:dev, :test]},
+      {:configparser_ex, "~> 5.0", only: [:dev, :test]},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:faker, "~> 0.19", only: [:dev, :test]},

@@ -2,7 +2,7 @@ defmodule Cadet.Assets.AssetsTest do
   alias Cadet.Assets.Assets
 
   use ExUnit.Case, async: true
-  use ExVCR.Mock, adapter: ExVCR.Adapter.Hackney
+  use ExVCR.Mock, adapter: Cadet.Test.ExVCRHackney
 
   describe "Manage assets" do
     test "accessible folder" do
