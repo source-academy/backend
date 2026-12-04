@@ -19,11 +19,15 @@ defmodule Cadet.HTTPDefaultsTest do
   end
 
   setup do
-    port = 48_000 + :rand.uniform(1_000)
-
+    # Port 0: the operating system picks a free port, read back from the listener.
     start_supervised!(
-      {Plug.Cowboy, scheme: :http, plug: SlowServer, options: [port: port, ip: {127, 0, 0, 1}]}
+      {Plug.Cowboy,
+       scheme: :http,
+       plug: SlowServer,
+       options: [port: 0, ip: {127, 0, 0, 1}, ref: __MODULE__.SlowServerListener]}
     )
+
+    port = :ranch.get_port(__MODULE__.SlowServerListener)
 
     previous = Application.get_env(:cadet, :default_http_recv_timeout)
     Application.put_env(:cadet, :default_http_recv_timeout, 200)
