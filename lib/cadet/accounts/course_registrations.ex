@@ -88,8 +88,7 @@ defmodule Cadet.Accounts.CourseRegistrations do
     CourseRegistration
     |> where(user_id: ^id)
     |> where(role: :admin)
-    |> Repo.all()
-    |> Enum.count()
+    |> Repo.aggregate(:count)
   end
 
   def get_users(course_id) when is_ecto_id(course_id) do

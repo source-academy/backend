@@ -75,6 +75,7 @@ defmodule CadetWeb.UserControllerTest do
         "user" => %{
           "userId" => user.id,
           "name" => user.name,
+          "superAdmin" => false,
           "courses" => [
             %{
               "courseId" => user.latest_viewed_course_id,
@@ -178,6 +179,7 @@ defmodule CadetWeb.UserControllerTest do
         "user" => %{
           "userId" => user.id,
           "name" => user.name,
+          "superAdmin" => false,
           "courses" => []
         },
         "courseRegistration" => nil,
@@ -186,6 +188,12 @@ defmodule CadetWeb.UserControllerTest do
       }
 
       assert expected == resp
+    end
+
+    @tag sign_in: %{latest_viewed_course: nil, super_admin: true}
+    test "reports a super admin", %{conn: conn} do
+      resp = conn |> get("/v2/user") |> json_response(200)
+      assert resp["user"]["superAdmin"] == true
     end
 
     test "unauthorized", %{conn: conn} do
