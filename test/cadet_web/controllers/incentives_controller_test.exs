@@ -76,14 +76,14 @@ defmodule CadetWeb.IncentivesControllerTest do
       course_reg = conn.assigns.test_cr
       goal = insert_goal(course_reg, "Event", 2)
 
-      post_progress(conn, course_reg, goal, %{count: 100, completed: true}) |> response(204)
+      assert response(post_progress(conn, course_reg, goal, %{count: 100, completed: true}), 204)
       assert [%{progress: [%{count: 1, completed: false}]}] = Goals.get_with_progress(course_reg)
 
-      post_progress(conn, course_reg, goal, %{count: 0, completed: false}) |> response(204)
+      assert response(post_progress(conn, course_reg, goal, %{count: 0, completed: false}), 204)
       assert [%{progress: [%{count: 2, completed: true}]}] = Goals.get_with_progress(course_reg)
 
       # Capped at the target: achievements only give XP when count equals the target.
-      post_progress(conn, course_reg, goal, %{count: 0, completed: false}) |> response(204)
+      assert response(post_progress(conn, course_reg, goal, %{count: 0, completed: false}), 204)
       assert [%{progress: [%{count: 2, completed: true}]}] = Goals.get_with_progress(course_reg)
     end
 
@@ -92,7 +92,7 @@ defmodule CadetWeb.IncentivesControllerTest do
       course_reg = conn.assigns.test_cr
       goal = insert_goal(course_reg, "Event", 1)
 
-      post_progress(conn, course_reg, goal, %{count: 0, completed: false}) |> response(204)
+      assert response(post_progress(conn, course_reg, goal, %{count: 0, completed: false}), 204)
       assert [%{progress: [%{count: 1, completed: true}]}] = Goals.get_with_progress(course_reg)
     end
 
@@ -107,7 +107,7 @@ defmodule CadetWeb.IncentivesControllerTest do
             %{"type" => "Event", "deadline" => past}
           ] do
         goal = insert_goal(course_reg, "Event", 3, meta)
-        post_progress(conn, course_reg, goal, %{count: 3, completed: true}) |> response(204)
+        assert response(post_progress(conn, course_reg, goal, %{count: 3, completed: true}), 204)
 
         assert Repo.get_by(GoalProgress, goal_uuid: goal.uuid, course_reg_id: course_reg.id) ==
                  nil
@@ -120,7 +120,10 @@ defmodule CadetWeb.IncentivesControllerTest do
           "deadline" => future
         })
 
-      post_progress(conn, course_reg, open_goal, %{count: 3, completed: true}) |> response(204)
+      assert response(
+               post_progress(conn, course_reg, open_goal, %{count: 3, completed: true}),
+               204
+             )
 
       assert %GoalProgress{count: 1, completed: false} =
                Repo.get_by(GoalProgress, goal_uuid: open_goal.uuid, course_reg_id: course_reg.id)
@@ -133,7 +136,7 @@ defmodule CadetWeb.IncentivesControllerTest do
       course_reg = conn.assigns.test_cr
       goal = insert_goal(course_reg, "Manual", 1)
 
-      post_progress(conn, course_reg, goal, %{count: 1, completed: true}) |> response(403)
+      assert response(post_progress(conn, course_reg, goal, %{count: 1, completed: true}), 403)
       assert [%{progress: []}] = Goals.get_with_progress(course_reg)
     end
 
@@ -148,7 +151,7 @@ defmodule CadetWeb.IncentivesControllerTest do
           Map.merge(goal_literal(5), %{course: other, course_id: other.id, type: "Event"})
         )
 
-      post_progress(conn, course_reg, goal, %{count: 1, completed: true}) |> response(400)
+      assert response(post_progress(conn, course_reg, goal, %{count: 1, completed: true}), 400)
       assert Repo.get_by(GoalProgress, goal_uuid: goal.uuid) == nil
     end
 
