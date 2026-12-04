@@ -70,7 +70,7 @@ defmodule CadetWeb.AdminGradingController do
   end
 
   def show(conn, %{"submissionid" => submission_id}) when is_ecto_id(submission_id) do
-    case Assessments.get_answers_in_submission(submission_id) do
+    case Assessments.get_answers_in_submission(submission_id, conn.assigns.course_reg.course_id) do
       {:ok, {answers, assessment}} ->
         case Courses.get_course_config(assessment.course_id) do
           {:ok, course} ->
