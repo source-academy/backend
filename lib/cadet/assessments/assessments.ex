@@ -1656,7 +1656,6 @@ defmodule Cadet.Assessments do
     Logger.debug("Fetched submission: #{inspect(submission)}")
 
     if is_nil(submission) do
-      Logger.error("Submission #{submission_id} not found")
       {:submission_found?, false}
     else
       check_can_publish(submission, submission_id, cr)
