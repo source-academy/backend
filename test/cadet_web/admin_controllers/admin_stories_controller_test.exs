@@ -11,8 +11,8 @@ defmodule CadetWeb.AdminStoriesControllerTest do
 
   setup do
     valid_params = %{
-      open_at: Timex.shift(Timex.now(), days: 1),
-      close_at: Timex.shift(Timex.now(), days: Enum.random(2..30)),
+      open_at: DateTime.add(DateTime.utc_now(), 1, :day),
+      close_at: DateTime.add(DateTime.utc_now(), Enum.random(2..30), :day),
       is_published: false,
       filenames: ["mission-1.txt"],
       title: "Mission1",
@@ -86,7 +86,7 @@ defmodule CadetWeb.AdminStoriesControllerTest do
 
       resp = delete(conn, build_url(course_id, story.id), %{})
 
-      assert response(resp, 403) == "User not allowed to manage stories from another course"
+      assert response(resp, 403) == "Forbidden"
     end
   end
 
@@ -121,8 +121,12 @@ defmodule CadetWeb.AdminStoriesControllerTest do
 
       conn = post(conn, build_url(course_id), %{"story" => %{}})
 
-      assert response(conn, 400) ==
-               "close_at can't be blank\nfilenames can't be blank\nopen_at can't be blank\ntitle can't be blank"
+      response_text = response(conn, 400)
+
+      assert response_text =~ "title can't be blank"
+      assert response_text =~ "close_at can't be blank"
+      assert response_text =~ "open_at can't be blank"
+      assert response_text =~ "filenames can't be blank"
     end
   end
 
@@ -170,7 +174,7 @@ defmodule CadetWeb.AdminStoriesControllerTest do
           "story" => stringify_camelise_keys(updated_params)
         })
 
-      assert response(resp, 403) == "User not allowed to manage stories from another course"
+      assert response(resp, 403) == "Forbidden"
     end
   end
 

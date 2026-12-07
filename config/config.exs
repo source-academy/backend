@@ -11,6 +11,9 @@ config :cadet, environment: Mix.env()
 config :cadet,
   ecto_repos: [Cadet.Repo]
 
+# When true, only super admins may create courses.
+config :cadet, restrict_course_creation: false
+
 config :elixir, :time_zone_database, Tzdata.TimeZoneDatabase
 
 # Scheduler, e.g. for CS1101S
@@ -25,9 +28,7 @@ config :cadet, Cadet.Jobs.Scheduler,
     # Compute rolling leaderboard every 2 hours
     {"0 */2 * * *", {Cadet.Assessments, :update_rolling_contest_leaderboards, []}},
     # Collate contest entries that close in the previous day at 00:01
-    {"1 0 * * *", {Cadet.Assessments, :update_final_contest_entries, []}},
-    # Clean up expired exchange tokens at 00:01
-    {"1 0 * * *", {Cadet.TokenExchange, :delete_expired, []}}
+    {"1 0 * * *", {Cadet.Assessments, :update_final_contest_entries, []}}
   ]
 
 # Configures the endpoint
@@ -45,6 +46,13 @@ config :phoenix_swagger, json_library: Jason
 config :logger, :console,
   format: "$time $metadata[$level] $message\n",
   metadata: [:request_id]
+
+# Configure RAG document retrieval (S3 bucket for course documents).
+config :cadet, :rag_documents,
+  bucket: System.get_env("RAG_DOCUMENTS_BUCKET"),
+  region: System.get_env("RAG_DOCUMENTS_REGION", "us-east-1")
+
+config :openai, http_options: [recv_timeout: 120_000]
 
 # Configure ExAWS
 config :ex_aws,
@@ -70,6 +78,7 @@ config :arc, virtual_host: true
 
 # Configures Sentry
 config :sentry,
+  client: Sentry.HackneyClient,
   included_environments: [:prod],
   environment_name: Mix.env(),
   enable_source_code_context: true,
@@ -105,7 +114,7 @@ config :cadet, Oban,
         args: %{"notification_type" => "avenger_backlog"}}
      ]}
   ],
-  queues: [default: 10, notifications: 1]
+  queues: [default: 10, notifications: 1, autograder: 20, autograder_results: 5]
 
 config :cadet, Cadet.Mailer, adapter: Bamboo.LocalAdapter
 

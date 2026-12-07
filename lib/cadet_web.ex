@@ -22,12 +22,14 @@ defmodule CadetWeb do
 
   def controller do
     quote do
-      use Phoenix.Controller, namespace: CadetWeb
+      use Phoenix.Controller,
+        formats: [html: "View", json: "View"]
 
       import Plug.Conn
       import CadetWeb.Router.Helpers
-      import CadetWeb.{ControllerHelper, Gettext}
+      import CadetWeb.ControllerHelper
       import Cadet.SharedHelper
+      use Gettext, backend: CadetWeb.Gettext
     end
   end
 
@@ -38,13 +40,14 @@ defmodule CadetWeb do
         namespace: CadetWeb
 
       # Import convenience functions from controllers
-      import Phoenix.Controller, only: [get_flash: 2, view_module: 1]
+      import Phoenix.Controller, only: [view_module: 1]
 
       # Use all HTML functionality (forms, tags, etc)
       # use Phoenix.HTML
 
       import CadetWeb.Router.Helpers
-      import CadetWeb.{Gettext, ViewHelper}
+      import CadetWeb.ViewHelper
+      use Gettext, backend: CadetWeb.Gettext
     end
   end
 
@@ -54,13 +57,6 @@ defmodule CadetWeb do
 
       import Plug.Conn
       import Phoenix.Controller
-    end
-  end
-
-  def channel do
-    quote do
-      use Phoenix.Channel
-      import CadetWeb.Gettext
     end
   end
 end

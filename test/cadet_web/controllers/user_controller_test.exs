@@ -106,7 +106,6 @@ defmodule CadetWeb.UserControllerTest do
         "courseConfiguration" => %{
           "enableAchievements" => true,
           "enableGame" => true,
-          "enableSourcecast" => true,
           "enableStories" => false,
           "courseShortName" => "CS1101S",
           "moduleHelpText" => "Help Text",
@@ -114,6 +113,10 @@ defmodule CadetWeb.UserControllerTest do
           "sourceChapter" => 1,
           "sourceVariant" => "default",
           "viewable" => true,
+          "enableContestLeaderboard" => true,
+          "enableOverallLeaderboard" => true,
+          "topLeaderboardDisplay" => 100,
+          "topContestLeaderboardDisplay" => 10,
           "assetsPrefix" => Courses.assets_prefix(course)
         },
         "assessmentConfigurations" => [
@@ -127,7 +130,8 @@ defmodule CadetWeb.UserControllerTest do
             "hoursBeforeEarlyXpDecay" => 48,
             "hasVotingFeatures" => false,
             "hasTokenCounter" => false,
-            "isGradingAutoPublished" => false
+            "isGradingAutoPublished" => false,
+            "isAutosaveEnabled" => true
           },
           %{
             "type" => "test type 2",
@@ -139,7 +143,8 @@ defmodule CadetWeb.UserControllerTest do
             "hoursBeforeEarlyXpDecay" => 48,
             "hasVotingFeatures" => false,
             "hasTokenCounter" => false,
-            "isGradingAutoPublished" => false
+            "isGradingAutoPublished" => false,
+            "isAutosaveEnabled" => true
           },
           %{
             "type" => "test type 3",
@@ -151,7 +156,8 @@ defmodule CadetWeb.UserControllerTest do
             "hoursBeforeEarlyXpDecay" => 48,
             "hasVotingFeatures" => false,
             "hasTokenCounter" => false,
-            "isGradingAutoPublished" => false
+            "isGradingAutoPublished" => false,
+            "isAutosaveEnabled" => true
           }
         ]
       }
@@ -320,7 +326,6 @@ defmodule CadetWeb.UserControllerTest do
         "courseConfiguration" => %{
           "enableAchievements" => true,
           "enableGame" => true,
-          "enableSourcecast" => true,
           "courseShortName" => "CS1101S",
           "enableStories" => false,
           "moduleHelpText" => "Help Text",
@@ -328,6 +333,10 @@ defmodule CadetWeb.UserControllerTest do
           "sourceChapter" => 1,
           "sourceVariant" => "default",
           "viewable" => true,
+          "enableContestLeaderboard" => true,
+          "enableOverallLeaderboard" => true,
+          "topLeaderboardDisplay" => 100,
+          "topContestLeaderboardDisplay" => 10,
           "assetsPrefix" => Courses.assets_prefix(course)
         },
         "assessmentConfigurations" => []

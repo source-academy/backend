@@ -22,6 +22,7 @@ defmodule CadetWeb.Router do
 
   pipeline :course do
     plug(:assign_course)
+    plug(CadetWeb.Plug.EnsureCourseScope)
   end
 
   pipeline :ensure_staff do
@@ -36,23 +37,15 @@ defmodule CadetWeb.Router do
     get("/.well-known/jwks.json", JWKSController, :index)
   end
 
-  scope "/sso" do
-    forward("/", Samly.Router)
-  end
-
   # V2 API
 
   # Public Pages
   scope "/v2", CadetWeb do
     pipe_through([:api, :auth])
 
-    # get("/sourcecast", SourcecastController, :index)
     post("/auth/refresh", AuthController, :refresh)
     post("/auth/login", AuthController, :create)
     post("/auth/logout", AuthController, :logout)
-    get("/auth/saml_redirect", AuthController, :saml_redirect)
-    get("/auth/saml_redirect_vscode", AuthController, :saml_redirect_vscode)
-    get("/auth/exchange", AuthController, :exchange)
   end
 
   scope "/v2", CadetWeb do
@@ -81,19 +74,23 @@ defmodule CadetWeb.Router do
     get("/devices/:id/ws_endpoint", DevicesController, :get_ws_endpoint)
   end
 
-  # LLM-related endpoints
   scope "/v2/chats", CadetWeb do
     pipe_through([:api, :auth, :ensure_auth, :rate_limit])
 
-    post("", ChatController, :init_chat)
-    post("/:conversationId/message", ChatController, :chat)
+    post("/", ChatController, :init_chat)
+    post("/message", ChatController, :chat)
+  end
+
+  scope "/v2/rag_chat", CadetWeb do
+    pipe_through([:api, :auth, :ensure_auth, :rate_limit])
+
+    post("/", RagChatController, :init_chat)
+    post("/message", RagChatController, :chat)
   end
 
   # Authenticated Pages with course
   scope "/v2/courses/:course_id", CadetWeb do
     pipe_through([:api, :auth, :ensure_auth, :course])
-
-    get("/sourcecast", SourcecastController, :index)
 
     get("/assessments", AssessmentsController, :index)
     get("/assessments/:assessmentid", AssessmentsController, :show)
@@ -107,6 +104,11 @@ defmodule CadetWeb.Router do
       :check_last_modified
     )
 
+    get("/assessments/question/:questionid/versions", VersionsController, :index)
+    get("/assessments/question/:questionid/versions/:versionid", VersionsController, :show)
+    post("/assessments/question/:questionid/versions/save", VersionsController, :save)
+    put("/assessments/question/:questionid/versions/:versionid/name", VersionsController, :name)
+
     get("/achievements", IncentivesController, :index_achievements)
     get("/self/goals", IncentivesController, :index_goals)
     post("/self/goals/:uuid/progress", IncentivesController, :update_progress)
@@ -119,6 +121,23 @@ defmodule CadetWeb.Router do
     get("/user/total_xp", UserController, :combined_total_xp)
     put("/user/game_states", UserController, :update_game_states)
     put("/user/research_agreement", UserController, :update_research_agreement)
+
+    get("/leaderboards/xp_all", LeaderboardController, :xp_all)
+    get("/leaderboards/xp", LeaderboardController, :xp_paginated)
+
+    get(
+      "/assessments/:assessmentid/contest_popular_leaderboard",
+      AssessmentsController,
+      :contest_popular_leaderboard
+    )
+
+    get(
+      "/assessments/:assessmentid/contest_score_leaderboard",
+      AssessmentsController,
+      :contest_score_leaderboard
+    )
+
+    get("/all_contests", AssessmentsController, :get_all_contests)
 
     get("/config", CoursesController, :index)
 
@@ -173,24 +192,49 @@ defmodule CadetWeb.Router do
       AdminCoursesController,
       :delete_assessment_config
     )
+
+    get("/pixelbot_documents", AdminPixelbotDocumentsController, :index)
+    post("/pixelbot_documents/upload", AdminPixelbotDocumentsController, :upload)
+    put("/pixelbot_documents", AdminPixelbotDocumentsController, :save)
+
+    put(
+      "/pixelbot_documents/:document_id/rename",
+      AdminPixelbotDocumentsController,
+      :rename
+    )
+
+    delete("/pixelbot_documents/:document_id", AdminPixelbotDocumentsController, :delete)
+    get("/pixelbot_documents/map_preview", AdminPixelbotDocumentsController, :preview_map)
+
+    post("/pixelbot_categories", AdminPixelbotDocumentsController, :create_category)
+
+    put(
+      "/pixelbot_categories/:category_id",
+      AdminPixelbotDocumentsController,
+      :rename_category
+    )
+
+    delete(
+      "/pixelbot_categories/:category_id",
+      AdminPixelbotDocumentsController,
+      :delete_category
+    )
   end
 
   # Admin pages (Access: All staff)
   scope "/v2/courses/:course_id/admin", CadetWeb do
     pipe_through([:api, :auth, :ensure_auth, :course, :ensure_staff])
 
-    resources("/sourcecast", AdminSourcecastController, only: [:create, :delete])
-
-    get(
-      "/assessments/:assessmentid/popularVoteLeaderboard",
+    post(
+      "/assessments/:assessmentid/contest_calculate_score",
       AdminAssessmentsController,
-      :get_popular_leaderboard
+      :calculate_contest_score
     )
 
-    get(
-      "/assessments/:assessmentid/scoreLeaderboard",
+    post(
+      "/assessments/:assessmentid/contest_dispatch_xp",
       AdminAssessmentsController,
-      :get_score_leaderboard
+      :dispatch_contest_xp
     )
 
     get("/grading", AdminGradingController, :index)
@@ -204,9 +248,27 @@ defmodule CadetWeb.Router do
     post("/grading/:submissionid/:questionid", AdminGradingController, :update)
 
     post(
+      "/generate-comments/:answer_id",
+      AICodeAnalysisController,
+      :generate_ai_comments
+    )
+
+    post(
       "/grading/:submissionid/:questionid/autograde",
       AdminGradingController,
       :autograde_answer
+    )
+
+    post(
+      "/save-final-comment/:answer_id",
+      AICodeAnalysisController,
+      :save_final_comment
+    )
+
+    post(
+      "/save-chosen-comments/:submissionid/:questionid",
+      AICodeAnalysisController,
+      :save_chosen_comments
     )
 
     get("/users", AdminUserController, :index)

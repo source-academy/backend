@@ -2,18 +2,30 @@ defmodule CadetWeb.CoursesController do
   use CadetWeb, :controller
 
   use PhoenixSwagger
+  require Logger
 
   alias Cadet.Courses
   alias Cadet.Accounts.CourseRegistrations
 
   def index(conn, %{"course_id" => course_id}) when is_ecto_id(course_id) do
+    user = conn.assigns.current_user
+    Logger.info("Fetching course configuration for user #{user.id} and course #{course_id}")
+
     case Courses.get_course_config(course_id) do
       {:ok, config} ->
+        Logger.info(
+          "Successfully retrieved course configuration for user #{user.id} and course #{course_id}."
+        )
+
         render(conn, "config.json", config: config)
 
       # coveralls-ignore-start
       # no course error will not happen here
       {:error, {status, message}} ->
+        Logger.error(
+          "Failed to fetch course configuration for user #{user.id} and course #{course_id}. Status: #{status}."
+        )
+
         send_resp(conn, status, message)
         # coveralls-ignore-stop
     end
@@ -21,22 +33,43 @@ defmodule CadetWeb.CoursesController do
 
   def create(conn, params) do
     user = conn.assigns.current_user
+    Logger.info("Creating a new course for user #{user.id}. Super admin: #{user.super_admin}.")
+
     params = params |> to_snake_case_atom_keys()
 
-    if user.super_admin or CourseRegistrations.get_admin_courses_count(user) < 5 do
-      case Courses.create_course_config(params, user) do
-        {:ok, _} ->
-          text(conn, "OK")
+    cond do
+      Cadet.Env.restrict_course_creation?() and not user.super_admin ->
+        Logger.error(
+          "Rejected course creation by user #{user.id}: course creation is restricted to super admins."
+        )
 
-        {:error, _, _, _} ->
-          conn
-          |> put_status(:bad_request)
-          |> text("Invalid parameter(s)")
-      end
-    else
-      conn
-      |> put_status(:forbidden)
-      |> text("User not allowed to be admin of more than 5 courses.")
+        # Opaque 403 — generic "Forbidden" body, does not disclose the restriction.
+        conn
+        |> put_status(:forbidden)
+        |> text("Forbidden")
+
+      user.super_admin or CourseRegistrations.get_admin_courses_count(user) < 5 ->
+        case Courses.create_course_config(params, user) do
+          {:ok, %{course: course}} ->
+            Logger.info("Successfully created course #{course.id} for user #{user.id}.")
+            text(conn, "OK")
+
+          {:error, _, _, _} ->
+            Logger.error(
+              "Invalid parameters provided by user #{user.id} while creating a course."
+            )
+
+            conn
+            |> put_status(:bad_request)
+            |> text("Invalid parameter(s)")
+        end
+
+      true ->
+        Logger.error("User #{user.id} has exceeded the limit of 5 admin courses.")
+
+        conn
+        |> put_status(:forbidden)
+        |> text("User not allowed to be admin of more than 5 courses.")
     end
   end
 
@@ -54,8 +87,28 @@ defmodule CadetWeb.CoursesController do
       viewable(:body, :boolean, "Course viewability", required: true)
       enable_game(:body, :boolean, "Enable game", required: true)
       enable_achievements(:body, :boolean, "Enable achievements", required: true)
-      enable_sourcecast(:body, :boolean, "Enable sourcecast", required: true)
+      enable_overall_leaderboard(:body, :boolean, "Enable overall leaderboard", required: true)
+      enable_contest_leaderboard(:body, :boolean, "Enable contest leaderboard", required: true)
+      top_leaderboard_display(:body, :number, "Top leaderboard display", required: true)
+
+      top_contest_leaderboard_display(:body, :number, "Top contest leaderboard display",
+        required: true
+      )
+
       enable_stories(:body, :boolean, "Enable stories", required: true)
+      enable_llm_grading(:body, :boolean, "Enable LLM grading", required: false)
+      enable_pixelbot(:body, :boolean, "Enable the Pixel chatbot", required: false)
+      llm_api_key(:body, :string, "OpenAI API key for this course", required: false)
+      llm_model(:body, :string, "LLM model to be used for this course", required: false)
+      llm_api_url(:body, :string, "LLM API URL to be used for this course", required: false)
+
+      llm_course_level_prompt(
+        :body,
+        :string,
+        "LLM course level prompt to be used for this course",
+        required: false
+      )
+
       source_chapter(:body, :number, "Default source chapter", required: true)
 
       source_variant(:body, Schema.ref(:SourceVariant), "Default source variant name",
@@ -95,9 +148,26 @@ defmodule CadetWeb.CoursesController do
             viewable(:boolean, "Course viewability", required: true)
             enable_game(:boolean, "Enable game", required: true)
             enable_achievements(:boolean, "Enable achievements", required: true)
-            enable_sourcecast(:boolean, "Enable sourcecast", required: true)
+            enable_overall_leaderboard(:boolean, "Enable overall leaderboard", required: true)
+            enable_contest_leaderboard(:boolean, "Enable contest leaderboard", required: true)
+            top_leaderboard_display(:boolean, "Top leaderboard display", required: true)
+
+            top_contest_leaderboard_display(:boolean, "Top contest leaderboard display",
+              required: true
+            )
+
             enable_stories(:boolean, "Enable stories", required: true)
-            source_chapter(:integer, "Source Chapter number from 1 to 4", required: true)
+            enable_llm_grading(:boolean, "Enable LLM grading", required: false)
+            enable_pixelbot(:boolean, "Enable the Pixel chatbot", required: false)
+            llm_api_key(:string, "OpenAI API key for this course", required: false)
+            llm_model(:string, "LLM model to be used for this course", required: false)
+            llm_api_url(:string, "LLM API URL to be used for this course", required: false)
+
+            llm_course_level_prompt(:string, "LLM course level prompt to be used for this course",
+              required: false
+            )
+
+            source_chapter(:integer, "Source Chapter number from 1 to 20", required: true)
             source_variant(Schema.ref(:SourceVariant), "Source Variant name", required: true)
             module_help_text(:string, "Module help text", required: true)
             assessment_types(:list, "Assessment Types", required: true)
@@ -109,8 +179,18 @@ defmodule CadetWeb.CoursesController do
             viewable: true,
             enable_game: true,
             enable_achievements: true,
-            enable_sourcecast: true,
+            enable_overall_leaderboard: true,
+            enable_contest_leaderboard: true,
+            top_leaderboard_display: 100,
+            top_contest_leaderboard_display: 10,
             enable_stories: false,
+            enable_llm_grading: false,
+            enable_pixelbot: false,
+            llm_api_key: "sk-1234567890",
+            llm_model: "gpt-4",
+            llm_api_url: "https://api.openai.com/v1/chat/completions",
+            llm_course_level_prompt:
+              "You are a helpful teaching assistant for an introductory programming course",
             source_chapter: 1,
             source_variant: "default",
             module_help_text: "Help text",

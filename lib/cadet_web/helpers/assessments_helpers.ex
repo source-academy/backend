@@ -10,8 +10,20 @@ defmodule CadetWeb.AssessmentsHelpers do
       variant: :variant,
       execTimeMs: :exec_time_ms,
       globals: :globals,
-      external: &build_external_library(%{external_library: &1.external})
+      external: &build_external_library(%{external_library: &1.external}),
+      languageOptions: :language_options,
+      runtime: :runtime,
+      language: :language,
+      evaluator: :evaluator
     })
+  end
+
+  # What the test cases run under in the workspace; nil for a question saved before it existed
+  defp build_frontend_grading_library(question) do
+    case Map.get(question, :frontend_grading_library) do
+      nil -> nil
+      library -> build_library(%{library: library})
+    end
   end
 
   defp build_external_library(%{external_library: external_library}) do
@@ -50,6 +62,7 @@ defmodule CadetWeb.AssessmentsHelpers do
       id: :id,
       type: :type,
       library: &build_library(%{library: &1.library}),
+      frontendGradingLibrary: &build_frontend_grading_library/1,
       maxXp: :max_xp,
       blocking: :blocking
     })
@@ -107,7 +120,9 @@ defmodule CadetWeb.AssessmentsHelpers do
       transform_map_for_view(leaderboard_ans, %{
         submission_id: :submission_id,
         answer: :answer,
-        student_name: :student_name
+        student_name: :student_name,
+        student_username: :student_username,
+        rank: :rank
       }),
       "final_score",
       Float.round(leaderboard_ans.relative_score, 2)
@@ -119,7 +134,9 @@ defmodule CadetWeb.AssessmentsHelpers do
       transform_map_for_view(leaderboard_ans, %{
         submission_id: :submission_id,
         answer: :answer,
-        student_name: :student_name
+        student_name: :student_name,
+        student_username: :student_username,
+        rank: :rank
       }),
       "final_score",
       Float.round(leaderboard_ans.popular_score, 2)

@@ -7,10 +7,37 @@ defmodule Cadet.Accounts.Teams do
   use Ecto.Schema
 
   import Ecto.{Changeset, Query}
+  require Logger
 
   alias Cadet.Repo
   alias Cadet.Accounts.{Team, TeamMember, Notification}
-  alias Cadet.Assessments.{Answer, Submission}
+  alias Cadet.Assessments.{Answer, Assessment, Submission}
+
+  @doc """
+  Returns all teams for a given course.
+
+  ## Parameters
+
+    * `course_id` - The ID of the course.
+
+  ## Returns
+
+  Returns a list of teams.
+
+  """
+  def all_teams_for_course(course_id) do
+    Logger.info("Retrieving all teams for course #{course_id}")
+
+    teams =
+      Team
+      |> join(:inner, [t], a in assoc(t, :assessment))
+      |> where([t, a], a.course_id == ^course_id)
+      |> Repo.all()
+      |> Repo.preload(assessment: [:config], team_members: [student: [:user]])
+
+    Logger.info("Retrieved #{length(teams)} teams for course #{course_id}")
+    teams
+  end
 
   @doc """
   Creates a new team and assigns an assessment and team members to it.
@@ -26,83 +53,73 @@ defmodule Cadet.Accounts.Teams do
   """
   def create_team(attrs) do
     assessment_id = attrs["assessment_id"]
+    Logger.info("Creating teams for assessment #{assessment_id}")
+
     teams = attrs["student_ids"]
     assessment = Cadet.Repo.get(Cadet.Assessments.Assessment, assessment_id)
 
     cond do
       !all_team_within_max_size?(teams, assessment.max_team_size) ->
+        Logger.error(
+          "Team creation failed for assessment #{assessment_id} - teams exceed maximum size"
+        )
+
         {:error, {:conflict, "One or more teams exceed the maximum team size!"}}
 
       !all_students_distinct?(teams) ->
+        Logger.error("Team creation failed for assessment #{assessment_id} - duplicate students")
+
         {:error, {:conflict, "One or more students appear multiple times in a team!"}}
 
       !all_student_enrolled_in_course?(teams, assessment.course_id) ->
+        Logger.error(
+          "Team creation failed for assessment #{assessment_id} - students not enrolled in course"
+        )
+
         {:error, {:conflict, "One or more students not enrolled in this course!"}}
 
       student_already_assigned?(teams, assessment_id) ->
+        Logger.error(
+          "Team creation failed for assessment #{assessment_id} - students already assigned to teams"
+        )
+
         {:error, {:conflict, "One or more students already in a team for this assessment!"}}
 
       true ->
-        Enum.reduce_while(attrs["student_ids"], {:ok, nil}, fn team_attrs, {:ok, _} ->
-          student_ids = Enum.map(team_attrs, &Map.get(&1, "userId"))
+        result =
+          Enum.reduce_while(attrs["student_ids"], {:ok, nil}, fn team_attrs, {:ok, _} ->
+            {:ok, team} =
+              %Team{}
+              |> Team.changeset(attrs)
+              |> Repo.insert()
 
-          {:ok, team} =
-            %Team{}
-            |> Team.changeset(attrs)
-            |> Repo.insert()
+            team_id = team.id
 
-          team_id = team.id
+            Enum.each(team_attrs, fn student ->
+              student_id = Map.get(student, "userId")
+              attributes = %{student_id: student_id, team_id: team_id}
 
-          Enum.each(team_attrs, fn student ->
-            student_id = Map.get(student, "userId")
-            attributes = %{student_id: student_id, team_id: team_id}
+              %TeamMember{}
+              |> cast(attributes, [:student_id, :team_id])
+              |> Repo.insert()
+            end)
 
-            %TeamMember{}
-            |> cast(attributes, [:student_id, :team_id])
-            |> Repo.insert()
+            {:cont, {:ok, team}}
           end)
 
-          {:cont, {:ok, team}}
-        end)
+        Logger.info("Successfully created teams for assessment #{assessment_id}")
+        result
     end
   end
 
-  @doc """
-  Validates whether there are student(s) who are already assigned to another group.
-
-  ## Parameters
-
-    * `team_attrs` - A list of all the teams and their members.
-    * `assessment_id` - Id of the target assessment.
-
-  ## Returns
-
-  Returns `true` on success; otherwise, `false`.
-
-  """
   defp student_already_assigned?(team_attrs, assessment_id) do
     Enum.all?(team_attrs, fn team ->
       ids = Enum.map(team, &Map.get(&1, "userId"))
-
-      unique_ids_count = ids |> Enum.uniq() |> Enum.count()
-      all_ids_distinct = unique_ids_count == Enum.count(ids)
 
       student_already_in_team?(-1, ids, assessment_id)
     end)
   end
 
-  @doc """
-  Checks there is no duplicated student during team creation.
-
-  ## Parameters
-
-    * `team_attrs` - IDs of the team members being created
-
-  ## Returns
-
-  Returns `true` if all students in the list are distinct; otherwise, returns `false`.
-
-  """
   defp all_students_distinct?(team_attrs) do
     all_ids =
       team_attrs
@@ -116,19 +133,6 @@ defmodule Cadet.Accounts.Teams do
     all_ids_distinct
   end
 
-  @doc """
-  Checks if all the teams satisfy the max team size constraint.
-
-  ## Parameters
-
-    * `teams` - IDs of the team members being created
-    * `max_team_size` - max team size of the team
-
-  ## Returns
-
-  Returns `true` if all the teams have size less or equal to the max team size; otherwise, returns `false`.
-
-  """
   defp all_team_within_max_size?(teams, max_team_size) do
     Enum.all?(teams, fn team ->
       ids = Enum.map(team, &Map.get(&1, "userId"))
@@ -136,19 +140,6 @@ defmodule Cadet.Accounts.Teams do
     end)
   end
 
-  @doc """
-  Checks if one or more students are enrolled in the course.
-
-  ## Parameters
-
-    * `teams` - ID of the team being created
-    * `course_id` - ID of the course
-
-  ## Returns
-
-  Returns `true` if all students in the list enroll in the course; otherwise, returns `false`.
-
-  """
   defp all_student_enrolled_in_course?(teams, course_id) do
     all_ids =
       teams
@@ -166,20 +157,8 @@ defmodule Cadet.Accounts.Teams do
     count == length(all_ids)
   end
 
-  @doc """
-  Checks if one or more students are already in another team for the same assessment.
-
-  ## Parameters
-
-    * `team_id` - ID of the team being updated (use -1 for team creation)
-    * `student_ids` - List of student IDs
-    * `assessment_id` - ID of the assessment
-
-  ## Returns
-
-  Returns `true` if any student in the list is already a member of another team for the same assessment; otherwise, returns `false`.
-
-  """
+  # Checks if any of the given students are already in another team for the same
+  # assessment. Pass team_id: -1 for team creation (matches no existing team).
   defp student_already_in_team?(team_id, student_ids, assessment_id) do
     query =
       from(tm in TeamMember,
@@ -208,10 +187,38 @@ defmodule Cadet.Accounts.Teams do
   Returns a tuple `{:ok, updated_team}` on success, containing the updated team details; otherwise, an error tuple.
 
   """
-  def update_team(team = %Team{}, new_assessment_id, student_ids) do
-    old_assessment_id = team.assessment_id
-    team_id = team.id
+  def update_team(team = %Team{}, new_assessment_id, student_ids, course_id) do
     new_student_ids = Enum.map(hd(student_ids), fn student -> Map.get(student, "userId") end)
+
+    cond do
+      not assessment_in_course?(new_assessment_id, course_id) ->
+        {:error, {:bad_request, "Assessment not found in this course!"}}
+
+      not all_student_enrolled_in_course?(student_ids, course_id) ->
+        {:error, {:conflict, "One or more students not enrolled in this course!"}}
+
+      true ->
+        update_team_checked(team, new_assessment_id, student_ids, new_student_ids)
+    end
+  end
+
+  @doc """
+  Returns whether the assessment exists and belongs to the given course.
+  """
+  def assessment_in_course?(assessment_id, course_id) do
+    case Integer.parse(to_string(assessment_id)) do
+      {id, ""} ->
+        Assessment
+        |> where(id: ^id, course_id: ^course_id)
+        |> Repo.exists?()
+
+      _ ->
+        false
+    end
+  end
+
+  defp update_team_checked(team, new_assessment_id, student_ids, new_student_ids) do
+    team_id = team.id
 
     if student_already_in_team?(team_id, new_student_ids, new_assessment_id) do
       {:error,
@@ -233,16 +240,6 @@ defmodule Cadet.Accounts.Teams do
     end
   end
 
-  @doc """
-  Updates team members based on the new list of student IDs.
-
-  ## Parameters
-
-    * `team` - The team being updated
-    * `student_ids` - List of student ids for team members
-    * `team_id` - ID of the team
-
-  """
   defp update_team_members(team, student_ids, team_id) do
     current_student_ids = team.team_members |> Enum.map(& &1.student_id)
     new_student_ids = Enum.map(hd(student_ids), fn student -> Map.get(student, "userId") end)
@@ -276,7 +273,10 @@ defmodule Cadet.Accounts.Teams do
 
   """
   def delete_team(team = %Team{}) do
+    Logger.info("Deleting team #{team.id} for assessment #{team.assessment_id}")
+
     if has_submitted_answer?(team.id) do
+      Logger.error("Cannot delete team #{team.id} - team has submitted answers")
       {:error, {:conflict, "This team has submitted their answers! Unable to delete the team!"}}
     else
       submission =
@@ -299,23 +299,22 @@ defmodule Cadet.Accounts.Teams do
         |> Repo.delete_all()
       end
 
-      team
-      |> Repo.delete()
+      result =
+        team
+        |> Repo.delete()
+
+      case result do
+        {:ok, _} ->
+          Logger.info("Successfully deleted team #{team.id}")
+          result
+
+        {:error, changeset} ->
+          Logger.error("Failed to delete team #{team.id}: #{full_error_messages(changeset)}")
+          result
+      end
     end
   end
 
-  @doc """
-  Check whether a team has subnitted submissions and answers.
-
-  ## Parameters
-
-    * `team_id` - The team id of the team to be checked
-
-  ## Returns
-
-  Returns `true` if any one of the submission has the status of "submitted", `false` otherwise
-
-  """
   defp has_submitted_answer?(team_id) do
     submission =
       Submission

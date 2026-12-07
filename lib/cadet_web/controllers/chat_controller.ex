@@ -1,35 +1,37 @@
 defmodule CadetWeb.ChatController do
   @moduledoc """
   Handles the chatbot conversation API endpoints.
+  Each user has exactly one conversation.
   """
   use CadetWeb, :controller
   use PhoenixSwagger
+  require Logger
 
   alias Cadet.Chatbot.{Conversation, LlmConversations}
   @max_content_size 1000
 
-  def init_chat(conn, %{"section" => section, "initialContext" => initialContext}) do
+  def init_chat(conn, _params) do
     user = conn.assigns.current_user
+    Logger.info("Initializing chat for user #{user.id}")
 
-    if is_nil(section) do
-      send_resp(conn, :bad_request, "Missing course section")
-    else
-      case LlmConversations.create_conversation(user.id, section, initialContext) do
-        {:ok, conversation} ->
-          conn
-          |> put_status(:created)
-          |> render(
-            "conversation_init.json",
-            %{
-              conversation_id: conversation.id,
-              last_message: conversation.messages |> List.last(),
-              max_content_size: @max_content_size
-            }
-          )
+    # Get existing conversation for user or create a new one (one per user)
+    case LlmConversations.get_or_create_conversation(user.id) do
+      {:ok, conversation} ->
+        Logger.info(
+          "Chat initialized successfully for user #{user.id}. Conversation ID: #{conversation.id}."
+        )
 
-        {:error, error_message} ->
-          send_resp(conn, :unprocessable_entity, error_message)
-      end
+        conn
+        |> put_status(:ok)
+        |> render("conversation_init.json", %{
+          conversation_id: conversation.id,
+          messages: conversation.messages,
+          max_content_size: @max_content_size
+        })
+
+      {:error, error_message} ->
+        Logger.error("Failed to initialize chat for user #{user.id}. Error: #{error_message}.")
+        send_resp(conn, :unprocessable_entity, error_message)
     end
   end
 
@@ -46,31 +48,85 @@ defmodule CadetWeb.ChatController do
       message(
         :body,
         :list,
-        "Conversation history. Need to be an non empty list of format {role: string, content:string}. For more details, refer to https://platform.openai.com/docs/api-reference/chat/create"
+        "User message to send to the chatbot. Each user has a single conversation that is automatically used."
       )
     end
 
     response(200, "OK")
     response(400, "Missing or invalid parameter(s)")
     response(401, "Unauthorized")
+    response(404, "No conversation found for user")
     response(422, "Message exceeds the maximum allowed length")
     response(500, "When OpenAI API returns an error")
   end
 
-  def chat(conn, %{"conversationId" => conversation_id, "message" => user_message}) do
+  def chat(
+        conn,
+        %{
+          "message" => user_message,
+          "section" => section,
+          "initialContext" => visible_text
+        }
+      )
+      when is_binary(user_message) and is_binary(section) and is_binary(visible_text) do
     user = conn.assigns.current_user
 
+    Logger.info(
+      "Processing chat message for user #{user.id}. Message length: #{String.length(user_message)}."
+    )
+
+    # User is locked to a single conversation - fetch it by user_id only
     with true <- String.length(user_message) <= @max_content_size || {:error, :message_too_long},
-         {:ok, conversation} <-
-           LlmConversations.get_conversation_for_user(user.id, conversation_id),
+         {:ok, conversation} <- LlmConversations.get_conversation_for_user(user.id),
          {:ok, updated_conversation} <-
            LlmConversations.add_message(conversation, "user", user_message),
-         payload <- generate_payload(updated_conversation) do
-      case OpenAI.chat_completion(model: "gpt-4", messages: payload) do
-        {:ok, result_map} ->
-          choices = Map.get(result_map, :choices, [])
-          bot_message = Enum.at(choices, 0)["message"]["content"]
+         system_prompt <- Cadet.Chatbot.PromptBuilder.build_prompt(section, visible_text),
+         payload <- generate_payload(updated_conversation, system_prompt) do
+      handle_openai_call(conn, payload, updated_conversation, conversation.id)
+    else
+      {:error, :message_too_long} ->
+        Logger.error(
+          "Message too long for user #{user.id}. Length: #{String.length(user_message)}."
+        )
 
+        send_resp(
+          conn,
+          :unprocessable_entity,
+          "Message exceeds the maximum allowed length of #{@max_content_size}"
+        )
+
+      {:error, {:not_found, error_message}} ->
+        Logger.error("No conversation found for user #{user.id}. User must init_chat first.")
+
+        send_resp(conn, :not_found, error_message)
+
+      {:error, error_message} ->
+        Logger.error("An error occurred for user #{user.id}. Error: #{error_message}.")
+        send_resp(conn, 500, error_message)
+    end
+  end
+
+  def chat(conn, _params) do
+    Logger.error("Chat request failed due to missing parameters.")
+    send_resp(conn, :bad_request, "Missing or invalid parameter(s)")
+  end
+
+  defp handle_openai_call(conn, payload, updated_conversation, conversation_id) do
+    case OpenAI.chat_completion(model: "gpt-4", messages: payload) do
+      {:ok, result_map} ->
+        choices = Map.get(result_map, :choices, [])
+
+        bot_message =
+          case choices do
+            [first | _] -> first["message"]["content"]
+            _ -> nil
+          end
+
+        if is_nil(bot_message) do
+          Logger.error("OpenAI returned empty choices")
+          LlmConversations.add_error_message(updated_conversation)
+          send_resp(conn, 500, "No response from AI")
+        else
           case LlmConversations.add_message(updated_conversation, "assistant", bot_message) do
             {:ok, _} ->
               render(conn, "conversation.json", %{
@@ -79,36 +135,34 @@ defmodule CadetWeb.ChatController do
               })
 
             {:error, error_message} ->
+              Logger.error("Failed to save bot response: #{error_message}")
               send_resp(conn, 500, error_message)
           end
+        end
 
-        {:error, reason} ->
-          error_message = reason["error"]["message"]
-          IO.puts("Error message from openAI response: #{error_message}")
-          LlmConversations.add_error_message(updated_conversation)
-          send_resp(conn, 500, error_message)
-      end
-    else
-      {:error, :message_too_long} ->
-        send_resp(
-          conn,
-          :unprocessable_entity,
-          "Message exceeds the maximum allowed length of #{@max_content_size}"
-        )
-
-      {:error, {:not_found, error_message}} ->
-        send_resp(conn, :not_found, error_message)
-
-      {:error, error_message} ->
+      {:error, reason} ->
+        error_message = openai_error_message(reason)
+        Logger.error("OpenAI API error: #{error_message}")
+        LlmConversations.add_error_message(updated_conversation)
         send_resp(conn, 500, error_message)
     end
   end
 
-  @context_size 20
+  defp openai_error_message(reason) when is_map(reason) do
+    get_in(reason, ["error", "message"]) || "Unknown OpenAI error"
+  end
 
-  @spec generate_payload(Conversation.t()) :: list(map())
-  defp generate_payload(conversation) do
-    # Only get the last 20 messages into the context
+  defp openai_error_message(reason) do
+    Logger.error("Unexpected non-map OpenAI error: #{inspect(reason)}")
+    "Unknown OpenAI error"
+  end
+
+  @context_size 10
+
+  @spec generate_payload(Conversation.t(), String.t()) :: list(map())
+  defp generate_payload(conversation, system_prompt) do
+    system_context = [%{role: "system", content: system_prompt}]
+    # Only get the last 10 messages into the context
     messages_payload =
       conversation.messages
       |> Enum.reverse()
@@ -116,7 +170,7 @@ defmodule CadetWeb.ChatController do
       |> Enum.map(&Map.take(&1, [:role, :content, "role", "content"]))
       |> Enum.reverse()
 
-    conversation.prepend_context ++ messages_payload
+    system_context ++ messages_payload
   end
 
   def max_content_length, do: @max_content_size

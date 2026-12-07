@@ -36,6 +36,8 @@ defmodule Cadet.Assessments.Assessment do
     field(:max_team_size, :integer, default: 1)
     field(:has_token_counter, :boolean, default: false)
     field(:has_voting_features, :boolean, default: false)
+    field(:llm_assessment_prompt, :string, default: nil)
+    field(:is_autosave_enabled, :boolean, default: true)
 
     belongs_to(:config, AssessmentConfig)
     belongs_to(:course, Course)
@@ -46,7 +48,7 @@ defmodule Cadet.Assessments.Assessment do
 
   @required_fields ~w(title open_at close_at number course_id config_id max_team_size)a
   @optional_fields ~w(reading summary_short summary_long
-    is_published story cover_picture access password has_token_counter has_voting_features)a
+    is_published story cover_picture access password has_token_counter has_voting_features llm_assessment_prompt is_autosave_enabled)a
   @optional_file_fields ~w(mission_pdf)a
 
   def changeset(assessment, params) do
@@ -87,7 +89,11 @@ defmodule Cadet.Assessments.Assessment do
 
   defp validate_open_close_date(changeset) do
     validate_change(changeset, :open_at, fn :open_at, open_at ->
-      if Timex.before?(open_at, get_field(changeset, :close_at)) do
+      close_at = get_field(changeset, :close_at)
+
+      # `close_at` may be nil (e.g. missing on insert); leave that to
+      # `validate_required/2` rather than crashing in `DateTime.compare/2`.
+      if is_nil(close_at) or DateTime.compare(open_at, close_at) == :lt do
         []
       else
         [open_at: "Open date must be before close date"]

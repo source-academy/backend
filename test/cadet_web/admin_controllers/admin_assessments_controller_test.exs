@@ -5,7 +5,7 @@ defmodule CadetWeb.AdminAssessmentsControllerTest do
   import Ecto.Query
   import ExUnit.CaptureLog
 
-  alias Cadet.{Assessments, Repo}
+  alias Cadet.Repo
   alias Cadet.Accounts.CourseRegistration
   alias Cadet.Assessments.{Assessment, Submission}
   alias Cadet.Test.XMLGenerator
@@ -153,166 +153,6 @@ defmodule CadetWeb.AdminAssessmentsControllerTest do
         conn
         |> sign_in(staff.user)
         |> get(build_user_assessments_url(course1.id, view_as.id))
-        |> json_response(200)
-
-      assert expected == resp
-    end
-  end
-
-  describe "GET /:assessment_id/popularVoteLeaderboard, unauthenticated" do
-    test "unauthorized", %{conn: conn, courses: %{course1: course1}} do
-      config = insert(:assessment_config, %{course: course1})
-      assessment = insert(:assessment, %{course: course1, config: config})
-
-      conn
-      |> get(build_popular_leaderboard_url(course1.id, assessment.id))
-      |> response(401)
-    end
-  end
-
-  describe "GET /:assessment_id/popularVoteLeaderboard, student only" do
-    @tag authenticate: :student
-    test "Forbidden", %{conn: conn} do
-      test_cr = conn.assigns.test_cr
-      course = test_cr.course
-      config = insert(:assessment_config, %{course: course})
-      assessment = insert(:assessment, %{course: course, config: config})
-
-      conn
-      |> get(build_popular_leaderboard_url(course.id, assessment.id))
-      |> response(403)
-    end
-  end
-
-  describe "GET /:assessment_id/popularVoteLeaderboard" do
-    @tag authenticate: :staff
-    test "successful", %{conn: conn} do
-      test_cr = conn.assigns.test_cr
-      course = test_cr.course
-
-      config = insert(:assessment_config, %{course: course})
-      contest_assessment = insert(:assessment, %{course: course, config: config})
-      contest_students = insert_list(5, :course_registration, %{course: course, role: :student})
-      contest_question = insert(:programming_question, %{assessment: contest_assessment})
-
-      contest_submissions =
-        contest_students
-        |> Enum.map(&insert(:submission, %{assessment: contest_assessment, student: &1}))
-
-      contest_answer =
-        contest_submissions
-        |> Enum.map(
-          &insert(:answer, %{
-            question: contest_question,
-            submission: &1,
-            popular_score: 10.0,
-            answer: build(:programming_answer)
-          })
-        )
-
-      voting_assessment = insert(:assessment, %{course: course, config: config})
-
-      insert(
-        :voting_question,
-        %{
-          question: build(:voting_question_content, contest_number: contest_assessment.number),
-          assessment: voting_assessment
-        }
-      )
-
-      expected =
-        contest_answer
-        |> Enum.map(
-          &%{
-            "answer" => &1.answer.code,
-            "student_name" => &1.submission.student.user.name,
-            "final_score" => &1.popular_score
-          }
-        )
-
-      resp =
-        conn
-        |> get(build_popular_leaderboard_url(course.id, voting_assessment.id))
-        |> json_response(200)
-
-      assert expected == resp
-    end
-  end
-
-  describe "GET /:assessment_id/scoreLeaderboard, unauthenticated" do
-    test "unauthorized", %{conn: conn, courses: %{course1: course1}} do
-      config = insert(:assessment_config, %{course: course1})
-      assessment = insert(:assessment, %{course: course1, config: config})
-
-      conn
-      |> get(build_popular_leaderboard_url(course1.id, assessment.id))
-      |> response(401)
-    end
-  end
-
-  describe "GET /:assessment_id/scoreLeaderboard, student only" do
-    @tag authenticate: :student
-    test "Forbidden", %{conn: conn} do
-      test_cr = conn.assigns.test_cr
-      course = test_cr.course
-      config = insert(:assessment_config, %{course: course})
-      assessment = insert(:assessment, %{course: course, config: config})
-
-      conn
-      |> get(build_popular_leaderboard_url(course.id, assessment.id))
-      |> response(403)
-    end
-  end
-
-  describe "GET /:assessment_id/scoreLeaderboard" do
-    @tag authenticate: :staff
-    test "successful", %{conn: conn} do
-      test_cr = conn.assigns.test_cr
-      course = test_cr.course
-
-      config = insert(:assessment_config, %{course: course})
-      contest_assessment = insert(:assessment, %{course: course, config: config})
-      contest_students = insert_list(5, :course_registration, %{course: course, role: :student})
-      contest_question = insert(:programming_question, %{assessment: contest_assessment})
-
-      contest_submissions =
-        contest_students
-        |> Enum.map(&insert(:submission, %{assessment: contest_assessment, student: &1}))
-
-      contest_answer =
-        contest_submissions
-        |> Enum.map(
-          &insert(:answer, %{
-            question: contest_question,
-            submission: &1,
-            relative_score: 10.0,
-            answer: build(:programming_answer)
-          })
-        )
-
-      voting_assessment = insert(:assessment, %{course: course, config: config})
-
-      insert(
-        :voting_question,
-        %{
-          question: build(:voting_question_content, contest_number: contest_assessment.number),
-          assessment: voting_assessment
-        }
-      )
-
-      expected =
-        contest_answer
-        |> Enum.map(
-          &%{
-            "answer" => &1.answer.code,
-            "student_name" => &1.submission.student.user.name,
-            "final_score" => &1.relative_score
-          }
-        )
-
-      resp =
-        conn
-        |> get(build_score_leaderboard_url(course.id, voting_assessment.id))
         |> json_response(200)
 
       assert expected == resp
@@ -544,7 +384,7 @@ defmodule CadetWeb.AdminAssessmentsControllerTest do
       assessment = insert(:assessment, %{course: another_course, config: config})
 
       conn = delete(conn, build_url(course.id, assessment.id))
-      assert response(conn, 403) == "User not allow to delete assessments from another course"
+      assert response(conn, 403) == "Forbidden"
       refute is_nil(Repo.get(Assessment, assessment.id))
     end
   end
@@ -624,20 +464,20 @@ defmodule CadetWeb.AdminAssessmentsControllerTest do
       assessment = insert(:assessment, %{course: course, config: config})
 
       new_open_at =
-        Timex.now()
-        |> Timex.beginning_of_day()
-        |> Timex.shift(days: 3)
-        |> Timex.shift(hours: 4)
+        Date.utc_today()
+        |> DateTime.new!(~T[00:00:00.000000])
+        |> DateTime.add(3, :day)
+        |> DateTime.add(4, :hour)
 
       new_open_at_string =
         new_open_at
-        |> Timex.format!("{ISO:Extended}")
+        |> DateTime.to_iso8601(:extended)
 
-      new_close_at = Timex.shift(new_open_at, days: 7)
+      new_close_at = DateTime.add(new_open_at, 7, :day)
 
       new_close_at_string =
         new_close_at
-        |> Timex.format!("{ISO:Extended}")
+        |> DateTime.to_iso8601(:extended)
 
       new_dates = %{openAt: new_open_at_string, closeAt: new_close_at_string}
       conn = post(conn, build_url(course.id, assessment.id), new_dates)
@@ -654,20 +494,20 @@ defmodule CadetWeb.AdminAssessmentsControllerTest do
       assessment = insert(:assessment, %{course: course, config: config})
 
       new_open_at =
-        Timex.now()
-        |> Timex.beginning_of_day()
-        |> Timex.shift(days: 3)
-        |> Timex.shift(hours: 4)
+        Date.utc_today()
+        |> DateTime.new!(~T[00:00:00.000000])
+        |> DateTime.add(3, :day)
+        |> DateTime.add(4, :hour)
 
       new_open_at_string =
         new_open_at
-        |> Timex.format!("{ISO:Extended}")
+        |> DateTime.to_iso8601(:extended)
 
-      new_close_at = Timex.shift(new_open_at, days: 7)
+      new_close_at = DateTime.add(new_open_at, 7, :day)
 
       new_close_at_string =
         new_close_at
-        |> Timex.format!("{ISO:Extended}")
+        |> DateTime.to_iso8601(:extended)
 
       new_dates = %{openAt: new_open_at_string, closeAt: new_close_at_string}
       conn = post(conn, build_url(course.id, assessment.id), new_dates)
@@ -683,12 +523,12 @@ defmodule CadetWeb.AdminAssessmentsControllerTest do
       config = insert(:assessment_config, %{course: course})
 
       open_at =
-        Timex.now()
-        |> Timex.beginning_of_day()
-        |> Timex.shift(days: 3)
-        |> Timex.shift(hours: 4)
+        Date.utc_today()
+        |> DateTime.new!(~T[00:00:00.000000])
+        |> DateTime.add(3, :day)
+        |> DateTime.add(4, :hour)
 
-      close_at = Timex.shift(open_at, days: 7)
+      close_at = DateTime.add(open_at, 7, :day)
 
       assessment =
         insert(:assessment, %{
@@ -700,19 +540,19 @@ defmodule CadetWeb.AdminAssessmentsControllerTest do
 
       new_open_at =
         open_at
-        |> Timex.shift(days: 3)
+        |> DateTime.add(3, :day)
 
       new_open_at_string =
         new_open_at
-        |> Timex.format!("{ISO:Extended}")
+        |> DateTime.to_iso8601(:extended)
 
       new_close_at =
         close_at
-        |> Timex.shift(days: 5)
+        |> DateTime.add(5, :day)
 
       new_close_at_string =
         new_close_at
-        |> Timex.format!("{ISO:Extended}")
+        |> DateTime.to_iso8601(:extended)
 
       new_dates = %{openAt: new_open_at_string, closeAt: new_close_at_string}
 
@@ -732,12 +572,12 @@ defmodule CadetWeb.AdminAssessmentsControllerTest do
       config = insert(:assessment_config, %{course: course})
 
       open_at =
-        Timex.now()
-        |> Timex.beginning_of_day()
-        |> Timex.shift(days: -3)
-        |> Timex.shift(hours: 4)
+        Date.utc_today()
+        |> DateTime.new!(~T[00:00:00.000000])
+        |> DateTime.add(-3, :day)
+        |> DateTime.add(4, :hour)
 
-      close_at = Timex.shift(open_at, days: 7)
+      close_at = DateTime.add(open_at, 7, :day)
 
       assessment =
         insert(:assessment, %{
@@ -749,15 +589,15 @@ defmodule CadetWeb.AdminAssessmentsControllerTest do
 
       new_open_at =
         open_at
-        |> Timex.shift(days: 6)
+        |> DateTime.add(6, :day)
 
       new_open_at_string =
         new_open_at
-        |> Timex.format!("{ISO:Extended}")
+        |> DateTime.to_iso8601(:extended)
 
       close_at_string =
         close_at
-        |> Timex.format!("{ISO:Extended}")
+        |> DateTime.to_iso8601(:extended)
 
       new_dates = %{openAt: new_open_at_string, closeAt: close_at_string}
 
@@ -777,12 +617,12 @@ defmodule CadetWeb.AdminAssessmentsControllerTest do
       config = insert(:assessment_config, %{course: course})
 
       open_at =
-        Timex.now()
-        |> Timex.beginning_of_day()
-        |> Timex.shift(days: 3)
-        |> Timex.shift(hours: 4)
+        Date.utc_today()
+        |> DateTime.new!(~T[00:00:00.000000])
+        |> DateTime.add(3, :day)
+        |> DateTime.add(4, :hour)
 
-      close_at = Timex.shift(open_at, days: 7)
+      close_at = DateTime.add(open_at, 7, :day)
 
       assessment =
         insert(:assessment, %{
@@ -794,15 +634,15 @@ defmodule CadetWeb.AdminAssessmentsControllerTest do
 
       new_close_at =
         open_at
-        |> Timex.shift(days: -1)
+        |> DateTime.add(-1, :day)
 
       new_close_at_string =
         new_close_at
-        |> Timex.format!("{ISO:Extended}")
+        |> DateTime.to_iso8601(:extended)
 
       open_at_string =
         open_at
-        |> Timex.format!("{ISO:Extended}")
+        |> DateTime.to_iso8601(:extended)
 
       new_dates = %{openAt: open_at_string, closeAt: new_close_at_string}
 
@@ -822,12 +662,12 @@ defmodule CadetWeb.AdminAssessmentsControllerTest do
       config = insert(:assessment_config, %{course: course})
 
       open_at =
-        Timex.now()
-        |> Timex.beginning_of_day()
-        |> Timex.shift(days: -3)
-        |> Timex.shift(hours: 4)
+        Date.utc_today()
+        |> DateTime.new!(~T[00:00:00.000000])
+        |> DateTime.add(-3, :day)
+        |> DateTime.add(4, :hour)
 
-      close_at = Timex.shift(open_at, days: 7)
+      close_at = DateTime.add(open_at, 7, :day)
 
       assessment =
         insert(:assessment, %{
@@ -838,16 +678,16 @@ defmodule CadetWeb.AdminAssessmentsControllerTest do
         })
 
       new_close_at =
-        Timex.now()
-        |> Timex.shift(days: -1)
+        DateTime.utc_now()
+        |> DateTime.add(-1, :day)
 
       new_close_at_string =
         new_close_at
-        |> Timex.format!("{ISO:Extended}")
+        |> DateTime.to_iso8601(:extended)
 
       open_at_string =
         open_at
-        |> Timex.format!("{ISO:Extended}")
+        |> DateTime.to_iso8601(:extended)
 
       new_dates = %{openAt: open_at_string, closeAt: new_close_at_string}
 
@@ -867,12 +707,12 @@ defmodule CadetWeb.AdminAssessmentsControllerTest do
       config = insert(:assessment_config, %{course: course})
 
       open_at =
-        Timex.now()
-        |> Timex.beginning_of_day()
-        |> Timex.shift(days: 3)
-        |> Timex.shift(hours: 4)
+        Date.utc_today()
+        |> DateTime.new!(~T[00:00:00.000000])
+        |> DateTime.add(3, :day)
+        |> DateTime.add(4, :hour)
 
-      close_at = Timex.shift(open_at, days: 7)
+      close_at = DateTime.add(open_at, 7, :day)
 
       assessment =
         insert(:assessment, %{
@@ -883,16 +723,16 @@ defmodule CadetWeb.AdminAssessmentsControllerTest do
         })
 
       new_open_at =
-        Timex.now()
-        |> Timex.shift(days: -1)
+        DateTime.utc_now()
+        |> DateTime.add(-1, :day)
 
       new_open_at_string =
         new_open_at
-        |> Timex.format!("{ISO:Extended}")
+        |> DateTime.to_iso8601(:extended)
 
       close_at_string =
         close_at
-        |> Timex.format!("{ISO:Extended}")
+        |> DateTime.to_iso8601(:extended)
 
       new_dates = %{openAt: new_open_at_string, closeAt: close_at_string}
 
@@ -984,13 +824,7 @@ defmodule CadetWeb.AdminAssessmentsControllerTest do
   defp build_user_assessments_url(course_id, course_reg_id),
     do: "/v2/courses/#{course_id}/admin/users/#{course_reg_id}/assessments"
 
-  defp build_popular_leaderboard_url(course_id, assessment_id),
-    do: "#{build_url(course_id, assessment_id)}/popularVoteLeaderboard"
-
-  defp build_score_leaderboard_url(course_id, assessment_id),
-    do: "#{build_url(course_id, assessment_id)}/scoreLeaderboard"
-
-  defp open_at_asc_comparator(x, y), do: Timex.before?(x.open_at, y.open_at)
+  defp open_at_asc_comparator(x, y), do: DateTime.compare(x.open_at, y.open_at) == :lt
 
   defp get_assessment_status(course_reg = %CourseRegistration{}, assessment = %Assessment{}) do
     submission =

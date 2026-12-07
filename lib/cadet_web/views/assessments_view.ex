@@ -35,7 +35,8 @@ defmodule CadetWeb.AssessmentsView do
       hasVotingFeatures: :has_voting_features,
       hasTokenCounter: :has_token_counter,
       isVotingPublished: :is_voting_published,
-      hoursBeforeEarlyXpDecay: & &1.config.hours_before_early_xp_decay
+      hoursBeforeEarlyXpDecay: & &1.config.hours_before_early_xp_decay,
+      isAutosaveEnabled: :is_autosave_enabled
     })
   end
 
@@ -54,6 +55,7 @@ defmodule CadetWeb.AssessmentsView do
         hasTokenCounter: :has_token_counter,
         missionPDF: &Cadet.Assessments.Upload.url({&1.mission_pdf, &1}),
         isMinigame: & &1.config.is_minigame,
+        isAutosaveEnabled: :is_autosave_enabled,
         questions:
           &Enum.map(&1.questions, fn question ->
             map =
@@ -68,7 +70,9 @@ defmodule CadetWeb.AssessmentsView do
   end
 
   def render("leaderboard.json", %{leaderboard: leaderboard}) do
-    render_many(leaderboard, CadetWeb.AdminAssessmentsView, "contestEntry.json", as: :contestEntry)
+    render_many(leaderboard, CadetWeb.AdminAssessmentsView, "contestEntry.json",
+      as: :contestEntry
+    )
   end
 
   def render("contestEntry.json", %{contestEntry: contestEntry}) do
@@ -77,7 +81,8 @@ defmodule CadetWeb.AssessmentsView do
       %{
         student_name: :student_name,
         answer: & &1.answer["code"],
-        final_score: "final_score"
+        final_score: "final_score",
+        rank: :rank
       }
     )
   end

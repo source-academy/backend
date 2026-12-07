@@ -12,8 +12,14 @@ defmodule CadetWeb.AnswerControllerTest do
     AnswerController.swagger_path_submit(nil)
   end
 
-  setup do
-    course = insert(:course)
+  # The assessment lives in the signed-in user's own course, as it does in production.
+  setup %{conn: conn} do
+    course =
+      case conn.assigns[:course_id] do
+        nil -> insert(:course)
+        course_id -> Cadet.Repo.get(Cadet.Courses.Course, course_id)
+      end
+
     config = insert(:assessment_config, %{course: course})
     assessment = insert(:assessment, %{is_published: true, course: course, config: config})
     mcq_question = insert(:mcq_question, %{assessment: assessment})
@@ -286,8 +292,9 @@ defmodule CadetWeb.AnswerControllerTest do
 
     before_open_at_assessment =
       insert(:assessment, %{
-        open_at: Timex.shift(Timex.now(), days: 5),
-        close_at: Timex.shift(Timex.now(), days: 10)
+        course: Repo.get(Cadet.Courses.Course, course_id),
+        open_at: DateTime.add(DateTime.utc_now(), 5, :day),
+        close_at: DateTime.add(DateTime.utc_now(), 10, :day)
       })
 
     before_open_at_question = insert(:mcq_question, %{assessment: before_open_at_assessment})
@@ -303,8 +310,9 @@ defmodule CadetWeb.AnswerControllerTest do
 
     after_close_at_assessment =
       insert(:assessment, %{
-        open_at: Timex.shift(Timex.now(), days: -10),
-        close_at: Timex.shift(Timex.now(), days: -5)
+        course: Repo.get(Cadet.Courses.Course, course_id),
+        open_at: DateTime.add(DateTime.utc_now(), -10, :day),
+        close_at: DateTime.add(DateTime.utc_now(), -5, :day)
       })
 
     after_close_at_question = insert(:mcq_question, %{assessment: after_close_at_assessment})
@@ -318,7 +326,11 @@ defmodule CadetWeb.AnswerControllerTest do
              get_answer_value(after_close_at_question, after_close_at_assessment, course_reg)
            )
 
-    unpublished_assessment = insert(:assessment, %{is_published: false})
+    unpublished_assessment =
+      insert(:assessment, %{
+        course: Repo.get(Cadet.Courses.Course, course_id),
+        is_published: false
+      })
 
     unpublished_question = insert(:mcq_question, %{assessment: unpublished_assessment})
 
@@ -423,8 +435,9 @@ defmodule CadetWeb.AnswerControllerTest do
 
     before_open_at_assessment =
       insert(:assessment, %{
-        open_at: Timex.shift(Timex.now(), days: 5),
-        close_at: Timex.shift(Timex.now(), days: 10)
+        course: Repo.get(Cadet.Courses.Course, course_id),
+        open_at: DateTime.add(DateTime.utc_now(), 5, :day),
+        close_at: DateTime.add(DateTime.utc_now(), 10, :day)
       })
 
     before_open_at_question =

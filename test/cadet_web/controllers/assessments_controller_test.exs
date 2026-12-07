@@ -84,7 +84,8 @@ defmodule CadetWeb.AssessmentsControllerTest do
               "hasVotingFeatures" => &1.has_voting_features,
               "hasTokenCounter" => &1.has_token_counter,
               "isVotingPublished" => false,
-              "hoursBeforeEarlyXpDecay" => &1.config.hours_before_early_xp_decay
+              "hoursBeforeEarlyXpDecay" => &1.config.hours_before_early_xp_decay,
+              "isAutosaveEnabled" => &1.is_autosave_enabled
             }
           )
 
@@ -175,7 +176,8 @@ defmodule CadetWeb.AssessmentsControllerTest do
             "hasVotingFeatures" => &1.has_voting_features,
             "hasTokenCounter" => &1.has_token_counter,
             "isVotingPublished" => false,
-            "hoursBeforeEarlyXpDecay" => &1.config.hours_before_early_xp_decay
+            "hoursBeforeEarlyXpDecay" => &1.config.hours_before_early_xp_decay,
+            "isAutosaveEnabled" => true
           }
         )
 
@@ -292,6 +294,7 @@ defmodule CadetWeb.AssessmentsControllerTest do
               "earlySubmissionXp" => &1.config.early_submission_xp,
               "isGradingPublished" => nil,
               "hoursBeforeEarlyXpDecay" => &1.config.hours_before_early_xp_decay,
+              "isAutosaveEnabled" => &1.is_autosave_enabled,
               "isPublished" =>
                 if &1.config.type == hd(configs).type do
                   false
@@ -328,7 +331,8 @@ defmodule CadetWeb.AssessmentsControllerTest do
             "longSummary" => assessment.summary_long,
             "hasTokenCounter" => assessment.has_token_counter,
             "missionPDF" => Cadet.Assessments.Upload.url({assessment.mission_pdf, assessment}),
-            "isMinigame" => false
+            "isMinigame" => false,
+            "isAutosaveEnabled" => true
           }
 
           resp_assessments =
@@ -485,6 +489,7 @@ defmodule CadetWeb.AssessmentsControllerTest do
             |> Enum.map(&Map.delete(&1, "answer"))
             |> Enum.map(&Map.delete(&1, "solution"))
             |> Enum.map(&Map.delete(&1, "library"))
+            |> Enum.map(&Map.delete(&1, "frontendGradingLibrary"))
             |> Enum.map(&Map.delete(&1, "xp"))
             |> Enum.map(&Map.delete(&1, "lastModifiedAt"))
             |> Enum.map(&Map.delete(&1, "maxXp"))
@@ -510,8 +515,8 @@ defmodule CadetWeb.AssessmentsControllerTest do
 
       voting_assessment
       |> Assessment.changeset(%{
-        open_at: Timex.shift(Timex.now(), days: -30),
-        close_at: Timex.shift(Timex.now(), days: -20)
+        open_at: DateTime.add(DateTime.utc_now(), -30, :day),
+        close_at: DateTime.add(DateTime.utc_now(), -20, :day)
       })
       |> Repo.update()
 
@@ -551,10 +556,24 @@ defmodule CadetWeb.AssessmentsControllerTest do
             "answer" => %{"code" => answer.answer.code},
             "final_score" => answer.relative_score,
             "student_name" => answer.submission.student.user.name,
-            "submission_id" => answer.submission.id
+            "submission_id" => answer.submission.id,
+            "student_username" => answer.submission.student.user.username
           }
         end
         |> Enum.sort_by(& &1["final_score"], &>=/2)
+        |> Enum.reduce({[], nil, 0, 0}, fn entry, {acc, prev_score, current_rank, index} ->
+          new_rank =
+            if entry["final_score"] == prev_score do
+              current_rank
+            else
+              index + 1
+            end
+
+          updated_entry = Map.put(entry, "rank", new_rank)
+          {[updated_entry | acc], entry["final_score"], new_rank, index + 1}
+        end)
+        |> elem(0)
+        |> Enum.reverse()
 
       for role <- Role.__enum_map__() do
         course_reg = Map.get(role_crs, role)
@@ -583,7 +602,7 @@ defmodule CadetWeb.AssessmentsControllerTest do
 
       voting_assessment
       |> Assessment.changeset(%{
-        close_at: Timex.shift(Timex.now(), days: 20)
+        close_at: DateTime.add(DateTime.utc_now(), 20, :day)
       })
       |> Repo.update()
 
@@ -623,10 +642,24 @@ defmodule CadetWeb.AssessmentsControllerTest do
             "answer" => %{"code" => answer.answer.code},
             "final_score" => answer.relative_score,
             "student_name" => answer.submission.student.user.name,
-            "submission_id" => answer.submission.id
+            "submission_id" => answer.submission.id,
+            "student_username" => answer.submission.student.user.username
           }
         end
         |> Enum.sort_by(& &1["final_score"], &>=/2)
+        |> Enum.reduce({[], nil, 0, 0}, fn entry, {acc, prev_score, current_rank, index} ->
+          new_rank =
+            if entry["final_score"] == prev_score do
+              current_rank
+            else
+              index + 1
+            end
+
+          updated_entry = Map.put(entry, "rank", new_rank)
+          {[updated_entry | acc], entry["final_score"], new_rank, index + 1}
+        end)
+        |> elem(0)
+        |> Enum.reverse()
 
       for role <- [:admin, :staff] do
         course_reg = Map.get(role_crs, role)
@@ -655,7 +688,7 @@ defmodule CadetWeb.AssessmentsControllerTest do
 
       voting_assessment
       |> Assessment.changeset(%{
-        close_at: Timex.shift(Timex.now(), days: 20)
+        close_at: DateTime.add(DateTime.utc_now(), 20, :day)
       })
       |> Repo.update()
 
@@ -914,8 +947,8 @@ defmodule CadetWeb.AssessmentsControllerTest do
     } do
       mission.assessment
       |> Assessment.changeset(%{
-        open_at: Timex.shift(Timex.now(), days: 5),
-        close_at: Timex.shift(Timex.now(), days: 10)
+        open_at: DateTime.add(DateTime.utc_now(), 5, :day),
+        close_at: DateTime.add(DateTime.utc_now(), 10, :day)
       })
       |> Repo.update!()
 
@@ -982,8 +1015,8 @@ defmodule CadetWeb.AssessmentsControllerTest do
 
         mission.assessment
         |> Assessment.changeset(%{
-          open_at: Timex.shift(Timex.now(), days: 5),
-          close_at: Timex.shift(Timex.now(), days: 10)
+          open_at: DateTime.add(DateTime.utc_now(), 5, :day),
+          close_at: DateTime.add(DateTime.utc_now(), 10, :day)
         })
         |> Repo.update!()
 
@@ -1090,8 +1123,8 @@ defmodule CadetWeb.AssessmentsControllerTest do
         assessment =
           insert(
             :assessment,
-            open_at: Timex.shift(Timex.now(), hours: -40),
-            close_at: Timex.shift(Timex.now(), days: 7),
+            open_at: DateTime.add(DateTime.utc_now(), -40, :hour),
+            close_at: DateTime.add(DateTime.utc_now(), 7, :day),
             is_published: true,
             config: assessment_config,
             course: course1
@@ -1143,8 +1176,8 @@ defmodule CadetWeb.AssessmentsControllerTest do
         assessment =
           insert(
             :assessment,
-            open_at: Timex.shift(Timex.now(), hours: -40),
-            close_at: Timex.shift(Timex.now(), days: 7),
+            open_at: DateTime.add(DateTime.utc_now(), -40, :hour),
+            close_at: DateTime.add(DateTime.utc_now(), 7, :day),
             is_published: true,
             config: assessment_config,
             course: course1
@@ -1210,8 +1243,8 @@ defmodule CadetWeb.AssessmentsControllerTest do
         assessment =
           insert(
             :assessment,
-            open_at: Timex.shift(Timex.now(), hours: -40),
-            close_at: Timex.shift(Timex.now(), days: 7),
+            open_at: DateTime.add(DateTime.utc_now(), -40, :hour),
+            close_at: DateTime.add(DateTime.utc_now(), 7, :day),
             is_published: true,
             config: assessment_config,
             course: course1
@@ -1277,8 +1310,8 @@ defmodule CadetWeb.AssessmentsControllerTest do
         assessment =
           insert(
             :assessment,
-            open_at: Timex.shift(Timex.now(), hours: -40),
-            close_at: Timex.shift(Timex.now(), days: 7),
+            open_at: DateTime.add(DateTime.utc_now(), -40, :hour),
+            close_at: DateTime.add(DateTime.utc_now(), 7, :day),
             is_published: true,
             config: assessment_config,
             course: course1
@@ -1332,8 +1365,8 @@ defmodule CadetWeb.AssessmentsControllerTest do
           assessment =
             insert(
               :assessment,
-              open_at: Timex.shift(Timex.now(), hours: -hours_after),
-              close_at: Timex.shift(Timex.now(), hours: 100),
+              open_at: DateTime.add(DateTime.utc_now(), -hours_after, :hour),
+              close_at: DateTime.add(DateTime.utc_now(), 100, :hour),
               is_published: true,
               config: assessment_config,
               course: course1
@@ -1365,7 +1398,8 @@ defmodule CadetWeb.AssessmentsControllerTest do
           submission_db = Repo.get(Submission, submission.id)
 
           proportion =
-            Timex.diff(assessment.close_at, Timex.now(), :hours) / (100 + hours_after - 48)
+            DateTime.diff(assessment.close_at, DateTime.utc_now(), :hour) /
+              (100 + hours_after - 48)
 
           assert submission_db.status == :submitted
           assert submission_db.xp_bonus == round(proportion * 100)
@@ -1391,8 +1425,8 @@ defmodule CadetWeb.AssessmentsControllerTest do
           assessment =
             insert(
               :assessment,
-              open_at: Timex.shift(Timex.now(), hours: -hours_after),
-              close_at: Timex.shift(Timex.now(), hours: 1),
+              open_at: DateTime.add(DateTime.utc_now(), -hours_after, :hour),
+              close_at: DateTime.add(DateTime.utc_now(), 1, :hour),
               is_published: true,
               config: assessment_config,
               course: course1
@@ -1447,8 +1481,8 @@ defmodule CadetWeb.AssessmentsControllerTest do
           assessment =
             insert(
               :assessment,
-              open_at: Timex.shift(Timex.now(), hours: -hours_after),
-              close_at: Timex.shift(Timex.now(), days: 7),
+              open_at: DateTime.add(DateTime.utc_now(), -hours_after, :hour),
+              close_at: DateTime.add(DateTime.utc_now(), 7, :day),
               is_published: true,
               config: assessment_config,
               course: course1
@@ -1540,8 +1574,8 @@ defmodule CadetWeb.AssessmentsControllerTest do
       # before opening and would fall under "Submission not found"
       after_close_at_assessment =
         insert(:assessment, %{
-          open_at: Timex.shift(Timex.now(), days: -10),
-          close_at: Timex.shift(Timex.now(), days: -5),
+          open_at: DateTime.add(DateTime.utc_now(), -10, :day),
+          close_at: DateTime.add(DateTime.utc_now(), -5, :day),
           course: course1
         })
 
@@ -1559,7 +1593,7 @@ defmodule CadetWeb.AssessmentsControllerTest do
       assert response(conn, 403) == "Assessment not open"
     end
 
-    test "not found if not in same course", %{
+    test "forbidden if not in same course", %{
       conn: conn,
       courses: %{course2: course2},
       role_crs: %{student: student},
@@ -1571,7 +1605,7 @@ defmodule CadetWeb.AssessmentsControllerTest do
         |> sign_in(student.user)
         |> post(build_url_submit(course2.id, assessment.id))
 
-      assert response(conn, 404) == "Submission not found"
+      assert response(conn, 403) == "Forbidden"
     end
 
     test "forbidden if not in course", %{
@@ -1601,8 +1635,8 @@ defmodule CadetWeb.AssessmentsControllerTest do
     assessment =
       insert(
         :assessment,
-        open_at: Timex.shift(Timex.now(), hours: -2),
-        close_at: Timex.shift(Timex.now(), days: 7),
+        open_at: DateTime.add(DateTime.utc_now(), -2, :hour),
+        close_at: DateTime.add(DateTime.utc_now(), 7, :day),
         is_published: true,
         config: config,
         course: course1
@@ -1661,8 +1695,8 @@ defmodule CadetWeb.AssessmentsControllerTest do
       assessment
       |> Assessment.changeset(%{
         password: "mysupersecretpassword",
-        open_at: Timex.shift(Timex.now(), days: -2),
-        close_at: Timex.shift(Timex.now(), days: +1)
+        open_at: DateTime.add(DateTime.utc_now(), -2, :day),
+        close_at: DateTime.add(DateTime.utc_now(), 1, :day)
       })
       |> Repo.update!()
 
@@ -1758,8 +1792,8 @@ defmodule CadetWeb.AssessmentsControllerTest do
     } do
       mission.assessment
       |> Assessment.changeset(%{
-        open_at: Timex.shift(Timex.now(), days: -2),
-        close_at: Timex.shift(Timex.now(), days: -1)
+        open_at: DateTime.add(DateTime.utc_now(), -2, :day),
+        close_at: DateTime.add(DateTime.utc_now(), -1, :day)
       })
       |> Repo.update!()
 
@@ -1769,6 +1803,164 @@ defmodule CadetWeb.AssessmentsControllerTest do
         |> get(build_url(course1.id, mission.assessment.id))
 
       assert response(conn, 200)
+    end
+  end
+
+  describe "GET /:assessment_id/contest_popular_leaderboard, unauthenticated" do
+    test "unauthorized", %{conn: conn, courses: %{course1: course1}} do
+      config = insert(:assessment_config, %{course: course1})
+      assessment = insert(:assessment, %{course: course1, config: config})
+
+      params = %{
+        "count" => 9
+      }
+
+      conn
+      |> get(build_popular_leaderboard_url(course1.id, assessment.id, params))
+      |> response(401)
+    end
+  end
+
+  describe "GET /:assessment_id/contest_score_leaderboard, unauthenticated" do
+    test "unauthorized", %{conn: conn, courses: %{course1: course1}} do
+      config = insert(:assessment_config, %{course: course1})
+      assessment = insert(:assessment, %{course: course1, config: config})
+
+      params = %{
+        "count" => 9
+      }
+
+      conn
+      |> get(build_score_leaderboard_url(course1.id, assessment.id, params))
+      |> response(401)
+    end
+  end
+
+  describe "GET /:assessment_id/contest_popular_leaderboard" do
+    @tag authenticate: :student
+    test "successful", %{conn: conn, courses: %{course1: course1}} do
+      user = conn.assigns[:current_user]
+      test_cr = insert(:course_registration, %{course: course1, role: :student, user: user})
+      conn = assign(conn, :test_cr, test_cr)
+      course = test_cr.course
+
+      config = insert(:assessment_config, %{course: course})
+      contest_assessment = insert(:assessment, %{course: course, config: config})
+      contest_students = insert_list(5, :course_registration, %{course: course, role: :student})
+      contest_question = insert(:programming_question, %{assessment: contest_assessment})
+
+      contest_submissions =
+        contest_students
+        |> Enum.map(&insert(:submission, %{assessment: contest_assessment, student: &1}))
+
+      contest_answer =
+        contest_submissions
+        |> Enum.map(
+          &insert(:answer, %{
+            question: contest_question,
+            submission: &1,
+            popular_score: 10.0,
+            answer: build(:programming_answer)
+          })
+        )
+
+      voting_assessment = insert(:assessment, %{course: course, config: config})
+
+      insert(
+        :voting_question,
+        %{
+          question: build(:voting_question_content, contest_number: contest_assessment.number),
+          assessment: voting_assessment
+        }
+      )
+
+      expected =
+        contest_answer
+        |> Enum.map(
+          &%{
+            "answer" => &1.answer.code,
+            "student_name" => &1.submission.student.user.name,
+            "final_score" => &1.popular_score,
+            "rank" => 1,
+            "student_username" => &1.submission.student.user.username,
+            "submission_id" => &1.submission.id
+          }
+        )
+
+      params = %{
+        "count" => 1
+      }
+
+      resp =
+        conn
+        |> get(build_popular_leaderboard_url(course.id, voting_assessment.id, params))
+        |> json_response(200)
+
+      assert expected == resp["leaderboard"]
+    end
+  end
+
+  describe "GET /:assessment_id/contest_score_leaderboard" do
+    @tag authenticate: :student
+    test "successful", %{conn: conn, courses: %{course1: course1}} do
+      user = conn.assigns[:current_user]
+      test_cr = insert(:course_registration, %{course: course1, role: :student, user: user})
+      conn = assign(conn, :test_cr, test_cr)
+      course = test_cr.course
+
+      config = insert(:assessment_config, %{course: course})
+      contest_assessment = insert(:assessment, %{course: course, config: config})
+      contest_students = insert_list(5, :course_registration, %{course: course, role: :student})
+      contest_question = insert(:programming_question, %{assessment: contest_assessment})
+
+      contest_submissions =
+        contest_students
+        |> Enum.map(&insert(:submission, %{assessment: contest_assessment, student: &1}))
+
+      contest_answer =
+        contest_submissions
+        |> Enum.map(
+          &insert(:answer, %{
+            question: contest_question,
+            submission: &1,
+            relative_score: 10.0,
+            answer: build(:programming_answer)
+          })
+        )
+
+      voting_assessment = insert(:assessment, %{course: course, config: config})
+
+      insert(
+        :voting_question,
+        %{
+          question: build(:voting_question_content, contest_number: contest_assessment.number),
+          assessment: voting_assessment
+        }
+      )
+
+      expected =
+        contest_answer
+        |> Enum.map(
+          &%{
+            "answer" => &1.answer.code,
+            "student_name" => &1.submission.student.user.name,
+            "final_score" => &1.relative_score,
+            "rank" => 1,
+            "student_username" => &1.submission.student.user.username,
+            "submission_id" => &1.submission.id
+          }
+        )
+
+      params = %{
+        "count" => 1
+      }
+
+      resp =
+        conn
+        |> get(build_score_leaderboard_url(course.id, voting_assessment.id, params))
+        |> json_response(200)
+
+      assert expected == resp["leaderboard"]
     end
   end
 
@@ -1783,7 +1975,29 @@ defmodule CadetWeb.AssessmentsControllerTest do
   defp build_url_unlock(course_id, assessment_id),
     do: "/v2/courses/#{course_id}/assessments/#{assessment_id}/unlock"
 
-  defp open_at_asc_comparator(x, y), do: Timex.before?(x.open_at, y.open_at)
+  defp build_popular_leaderboard_url(course_id, assessment_id, params \\ %{}) do
+    base_url = "#{build_url(course_id, assessment_id)}/contest_popular_leaderboard"
+
+    if params != %{} do
+      query_string = URI.encode_query(params)
+      "#{base_url}?#{query_string}"
+    else
+      base_url
+    end
+  end
+
+  defp build_score_leaderboard_url(course_id, assessment_id, params \\ %{}) do
+    base_url = "#{build_url(course_id, assessment_id)}/contest_score_leaderboard"
+
+    if params != %{} do
+      query_string = URI.encode_query(params)
+      "#{base_url}?#{query_string}"
+    else
+      base_url
+    end
+  end
+
+  defp open_at_asc_comparator(x, y), do: DateTime.compare(x.open_at, y.open_at) == :lt
 
   defp get_assessment_status(course_reg = %CourseRegistration{}, assessment = %Assessment{}) do
     submission =

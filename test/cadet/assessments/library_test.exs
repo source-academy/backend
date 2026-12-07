@@ -25,7 +25,19 @@ defmodule Cadet.Assessments.LibraryTest do
       end
     end
 
+    test "valid changeset chapter in the language directory", %{valid_params: params} do
+      for chapter <- [5, 6, 12, 20] do
+        params
+        |> Map.put(:chapter, chapter)
+        |> assert_changeset(:valid)
+      end
+    end
+
     test "invalid changeset invalid chapter", %{valid_params: params} do
+      params
+      |> Map.put(:chapter, 21)
+      |> assert_changeset(:invalid)
+
       params
       |> Map.put(:chapter, 100)
       |> assert_changeset(:invalid)
@@ -101,6 +113,21 @@ defmodule Cadet.Assessments.LibraryTest do
       params
       |> Map.delete(:external)
       |> assert_changeset(:valid)
+    end
+
+    test "valid changeset with runtime", %{valid_params: params} do
+      params
+      |> Map.put(:runtime, "python")
+      |> assert_changeset(:valid)
+    end
+
+    test "runtime defaults to python", %{valid_params: params} do
+      library =
+        %Library{}
+        |> Library.changeset(params)
+        |> Ecto.Changeset.apply_changes()
+
+      assert library.runtime == "python"
     end
   end
 end

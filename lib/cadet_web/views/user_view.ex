@@ -103,7 +103,10 @@ defmodule CadetWeb.UserView do
           viewable: :viewable,
           enableGame: :enable_game,
           enableAchievements: :enable_achievements,
-          enableSourcecast: :enable_sourcecast,
+          enableOverallLeaderboard: :enable_overall_leaderboard,
+          enableContestLeaderboard: :enable_contest_leaderboard,
+          topLeaderboardDisplay: :top_leaderboard_display,
+          topContestLeaderboardDisplay: :top_contest_leaderboard_display,
           enableStories: :enable_stories,
           sourceChapter: :source_chapter,
           sourceVariant: :source_variant,
@@ -130,7 +133,8 @@ defmodule CadetWeb.UserView do
             hasTokenCounter: :has_token_counter,
             earlySubmissionXp: :early_submission_xp,
             hoursBeforeEarlyXpDecay: :hours_before_early_xp_decay,
-            isGradingAutoPublished: :is_grading_auto_published
+            isGradingAutoPublished: :is_grading_auto_published,
+            isAutosaveEnabled: :is_autosave_enabled
           })
         end)
     end

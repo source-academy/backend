@@ -248,6 +248,7 @@ defmodule CadetWeb.AdminGradingControllerTest do
       conn = get(conn, build_url(course.id, submission.id))
 
       expected = %{
+        "enable_llm_grading" => false,
         "assessment" => %{
           "id" => assessment.id,
           "title" => assessment.title,
@@ -266,6 +267,8 @@ defmodule CadetWeb.AdminGradingControllerTest do
             &case &1.question.type do
               :programming ->
                 %{
+                  "id" => &1.id,
+                  "prompts" => [],
                   "question" => %{
                     "prepend" => &1.question.question.prepend,
                     "postpend" => &1.question.question.postpend,
@@ -306,14 +309,20 @@ defmodule CadetWeb.AdminGradingControllerTest do
                         "symbols" => &1.question.library.external.symbols
                       },
                       "execTimeMs" => &1.question.library.exec_time_ms,
-                      "variant" => &1.question.library.variant
+                      "languageOptions" => %{},
+                      "variant" => &1.question.library.variant,
+                      "runtime" => &1.question.library.runtime,
+                      "language" => &1.question.library.language,
+                      "evaluator" => &1.question.library.evaluator
                     },
+                    "frontendGradingLibrary" => nil,
                     "maxXp" => &1.question.max_xp,
                     "content" => &1.question.question.content,
                     "answer" => &1.answer.code,
                     "autogradingStatus" => Atom.to_string(&1.autograding_status),
                     "autogradingResults" => &1.autograding_results
                   },
+                  "ai_comments" => nil,
                   "solution" => &1.question.question.solution,
                   "grade" => %{
                     "xp" => &1.xp,
@@ -335,6 +344,8 @@ defmodule CadetWeb.AdminGradingControllerTest do
 
               :mcq ->
                 %{
+                  "id" => &1.id,
+                  "prompts" => [],
                   "question" => %{
                     "type" => "#{&1.question.type}",
                     "blocking" => &1.question.blocking,
@@ -347,8 +358,13 @@ defmodule CadetWeb.AdminGradingControllerTest do
                         "symbols" => &1.question.library.external.symbols
                       },
                       "execTimeMs" => &1.question.library.exec_time_ms,
-                      "variant" => &1.question.library.variant
+                      "languageOptions" => %{},
+                      "variant" => &1.question.library.variant,
+                      "runtime" => &1.question.library.runtime,
+                      "language" => &1.question.library.language,
+                      "evaluator" => &1.question.library.evaluator
                     },
+                    "frontendGradingLibrary" => nil,
                     "maxXp" => &1.question.max_xp,
                     "content" => &1.question.question.content,
                     "answer" => &1.answer.choice_id,
@@ -363,6 +379,7 @@ defmodule CadetWeb.AdminGradingControllerTest do
                     "autogradingStatus" => Atom.to_string(&1.autograding_status),
                     "autogradingResults" => &1.autograding_results
                   },
+                  "ai_comments" => nil,
                   "solution" => "",
                   "grade" => %{
                     "xp" => &1.xp,
@@ -384,6 +401,8 @@ defmodule CadetWeb.AdminGradingControllerTest do
 
               :voting ->
                 %{
+                  "id" => &1.id,
+                  "prompts" => [],
                   "question" => %{
                     "prepend" => &1.question.question.prepend,
                     "solutionTemplate" => &1.question.question.template,
@@ -398,8 +417,13 @@ defmodule CadetWeb.AdminGradingControllerTest do
                         "symbols" => &1.question.library.external.symbols
                       },
                       "execTimeMs" => &1.question.library.exec_time_ms,
-                      "variant" => &1.question.library.variant
+                      "languageOptions" => %{},
+                      "variant" => &1.question.library.variant,
+                      "runtime" => &1.question.library.runtime,
+                      "language" => &1.question.library.language,
+                      "evaluator" => &1.question.library.evaluator
                     },
+                    "frontendGradingLibrary" => nil,
                     "maxXp" => &1.question.max_xp,
                     "content" => &1.question.question.content,
                     "autogradingStatus" => Atom.to_string(&1.autograding_status),
@@ -409,6 +433,7 @@ defmodule CadetWeb.AdminGradingControllerTest do
                     "scoreLeaderboard" => [],
                     "popularVoteLeaderboard" => []
                   },
+                  "ai_comments" => nil,
                   "grade" => %{
                     "xp" => &1.xp,
                     "xpAdjustment" => &1.xp_adjustment,
@@ -531,8 +556,8 @@ defmodule CadetWeb.AdminGradingControllerTest do
       assessment =
         insert(
           :assessment,
-          open_at: Timex.shift(Timex.now(), hours: -1),
-          close_at: Timex.shift(Timex.now(), hours: 500),
+          open_at: DateTime.add(DateTime.utc_now(), -1, :hour),
+          close_at: DateTime.add(DateTime.utc_now(), 500, :hour),
           is_published: true,
           config: config,
           course: course
@@ -586,8 +611,8 @@ defmodule CadetWeb.AdminGradingControllerTest do
       assessment =
         insert(
           :assessment,
-          open_at: Timex.shift(Timex.now(), hours: -1),
-          close_at: Timex.shift(Timex.now(), hours: 500),
+          open_at: DateTime.add(DateTime.utc_now(), -1, :hour),
+          close_at: DateTime.add(DateTime.utc_now(), 500, :hour),
           is_published: true,
           config: config,
           course: course
@@ -622,8 +647,8 @@ defmodule CadetWeb.AdminGradingControllerTest do
       assessment =
         insert(
           :assessment,
-          open_at: Timex.shift(Timex.now(), hours: -1),
-          close_at: Timex.shift(Timex.now(), hours: 500),
+          open_at: DateTime.add(DateTime.utc_now(), -1, :hour),
+          close_at: DateTime.add(DateTime.utc_now(), 500, :hour),
           is_published: true,
           config: config,
           course: course
@@ -661,8 +686,8 @@ defmodule CadetWeb.AdminGradingControllerTest do
       assessment =
         insert(
           :assessment,
-          open_at: Timex.shift(Timex.now(), hours: 1),
-          close_at: Timex.shift(Timex.now(), hours: 500),
+          open_at: DateTime.add(DateTime.utc_now(), 1, :hour),
+          close_at: DateTime.add(DateTime.utc_now(), 500, :hour),
           is_published: true,
           course: course,
           config: config
@@ -697,8 +722,8 @@ defmodule CadetWeb.AdminGradingControllerTest do
       assessment =
         insert(
           :assessment,
-          open_at: Timex.shift(Timex.now(), hours: -1),
-          close_at: Timex.shift(Timex.now(), hours: 500),
+          open_at: DateTime.add(DateTime.utc_now(), -1, :hour),
+          close_at: DateTime.add(DateTime.utc_now(), 500, :hour),
           is_published: true,
           course: course,
           config: config
@@ -735,8 +760,8 @@ defmodule CadetWeb.AdminGradingControllerTest do
       assessment =
         insert(
           :assessment,
-          open_at: Timex.shift(Timex.now(), hours: -1),
-          close_at: Timex.shift(Timex.now(), hours: 500),
+          open_at: DateTime.add(DateTime.utc_now(), -1, :hour),
+          close_at: DateTime.add(DateTime.utc_now(), 500, :hour),
           is_published: true,
           course: course,
           config: config
@@ -775,8 +800,8 @@ defmodule CadetWeb.AdminGradingControllerTest do
       assessment =
         insert(
           :assessment,
-          open_at: Timex.shift(Timex.now(), hours: 1),
-          close_at: Timex.shift(Timex.now(), hours: 500),
+          open_at: DateTime.add(DateTime.utc_now(), 1, :hour),
+          close_at: DateTime.add(DateTime.utc_now(), 500, :hour),
           is_published: true,
           course: course,
           config: config
@@ -817,8 +842,8 @@ defmodule CadetWeb.AdminGradingControllerTest do
       assessment =
         insert(
           :assessment,
-          open_at: Timex.shift(Timex.now(), hours: -1),
-          close_at: Timex.shift(Timex.now(), hours: 500),
+          open_at: DateTime.add(DateTime.utc_now(), -1, :hour),
+          close_at: DateTime.add(DateTime.utc_now(), 500, :hour),
           is_published: true,
           course: course,
           config: config
@@ -869,8 +894,8 @@ defmodule CadetWeb.AdminGradingControllerTest do
       assessment =
         insert(
           :assessment,
-          open_at: Timex.shift(Timex.now(), hours: -1),
-          close_at: Timex.shift(Timex.now(), hours: 500),
+          open_at: DateTime.add(DateTime.utc_now(), -1, :hour),
+          close_at: DateTime.add(DateTime.utc_now(), 500, :hour),
           is_published: true,
           config: config,
           course: course
@@ -958,8 +983,8 @@ defmodule CadetWeb.AdminGradingControllerTest do
       assessment =
         insert(
           :assessment,
-          open_at: Timex.shift(Timex.now(), hours: -1),
-          close_at: Timex.shift(Timex.now(), hours: 500),
+          open_at: DateTime.add(DateTime.utc_now(), -1, :hour),
+          close_at: DateTime.add(DateTime.utc_now(), 500, :hour),
           is_published: true,
           config: config,
           course: course
@@ -1269,6 +1294,7 @@ defmodule CadetWeb.AdminGradingControllerTest do
       conn = get(conn, build_url(course.id, submission.id))
 
       expected = %{
+        "enable_llm_grading" => false,
         "assessment" => %{
           "id" => assessment.id,
           "title" => assessment.title,
@@ -1287,6 +1313,8 @@ defmodule CadetWeb.AdminGradingControllerTest do
             &case &1.question.type do
               :programming ->
                 %{
+                  "id" => &1.id,
+                  "prompts" => [],
                   "question" => %{
                     "prepend" => &1.question.question.prepend,
                     "postpend" => &1.question.question.postpend,
@@ -1327,14 +1355,20 @@ defmodule CadetWeb.AdminGradingControllerTest do
                         "symbols" => &1.question.library.external.symbols
                       },
                       "execTimeMs" => &1.question.library.exec_time_ms,
-                      "variant" => &1.question.library.variant
+                      "languageOptions" => %{},
+                      "variant" => &1.question.library.variant,
+                      "runtime" => &1.question.library.runtime,
+                      "language" => &1.question.library.language,
+                      "evaluator" => &1.question.library.evaluator
                     },
+                    "frontendGradingLibrary" => nil,
                     "maxXp" => &1.question.max_xp,
                     "content" => &1.question.question.content,
                     "answer" => &1.answer.code,
                     "autogradingStatus" => Atom.to_string(&1.autograding_status),
                     "autogradingResults" => &1.autograding_results
                   },
+                  "ai_comments" => nil,
                   "solution" => &1.question.question.solution,
                   "grade" => %{
                     "xp" => &1.xp,
@@ -1356,6 +1390,8 @@ defmodule CadetWeb.AdminGradingControllerTest do
 
               :mcq ->
                 %{
+                  "id" => &1.id,
+                  "prompts" => [],
                   "question" => %{
                     "type" => "#{&1.question.type}",
                     "blocking" => &1.question.blocking,
@@ -1368,8 +1404,13 @@ defmodule CadetWeb.AdminGradingControllerTest do
                         "symbols" => &1.question.library.external.symbols
                       },
                       "execTimeMs" => &1.question.library.exec_time_ms,
-                      "variant" => &1.question.library.variant
+                      "languageOptions" => %{},
+                      "variant" => &1.question.library.variant,
+                      "runtime" => &1.question.library.runtime,
+                      "language" => &1.question.library.language,
+                      "evaluator" => &1.question.library.evaluator
                     },
+                    "frontendGradingLibrary" => nil,
                     "content" => &1.question.question.content,
                     "answer" => &1.answer.choice_id,
                     "maxXp" => &1.question.max_xp,
@@ -1384,6 +1425,7 @@ defmodule CadetWeb.AdminGradingControllerTest do
                     "autogradingStatus" => Atom.to_string(&1.autograding_status),
                     "autogradingResults" => &1.autograding_results
                   },
+                  "ai_comments" => nil,
                   "solution" => "",
                   "grade" => %{
                     "xp" => &1.xp,
@@ -1405,6 +1447,8 @@ defmodule CadetWeb.AdminGradingControllerTest do
 
               :voting ->
                 %{
+                  "id" => &1.id,
+                  "prompts" => [],
                   "question" => %{
                     "prepend" => &1.question.question.prepend,
                     "solutionTemplate" => &1.question.question.template,
@@ -1419,8 +1463,13 @@ defmodule CadetWeb.AdminGradingControllerTest do
                         "symbols" => &1.question.library.external.symbols
                       },
                       "execTimeMs" => &1.question.library.exec_time_ms,
-                      "variant" => &1.question.library.variant
+                      "languageOptions" => %{},
+                      "variant" => &1.question.library.variant,
+                      "runtime" => &1.question.library.runtime,
+                      "language" => &1.question.library.language,
+                      "evaluator" => &1.question.library.evaluator
                     },
+                    "frontendGradingLibrary" => nil,
                     "maxXp" => &1.question.max_xp,
                     "content" => &1.question.question.content,
                     "autogradingStatus" => Atom.to_string(&1.autograding_status),
@@ -1430,6 +1479,7 @@ defmodule CadetWeb.AdminGradingControllerTest do
                     "scoreLeaderboard" => [],
                     "popularVoteLeaderboard" => []
                   },
+                  "ai_comments" => nil,
                   "grade" => %{
                     "xp" => &1.xp,
                     "xpAdjustment" => &1.xp_adjustment,
