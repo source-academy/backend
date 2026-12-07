@@ -18,7 +18,11 @@ defmodule CadetWeb.AdminUserController do
   end
 
   def combined_total_xp(conn, %{"course_reg_id" => course_reg_id}) do
-    course_reg = Repo.get(CourseRegistration, course_reg_id)
+    course_reg =
+      Repo.get_by(CourseRegistration,
+        id: course_reg_id,
+        course_id: conn.assigns.course_reg.course_id
+      )
 
     course_id = course_reg.course_id
     user_id = course_reg.user_id
