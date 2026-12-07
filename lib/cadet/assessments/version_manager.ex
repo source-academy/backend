@@ -7,6 +7,7 @@ defmodule Cadet.Assessments.VersionManager do
 
   require Logger
 
+  alias Cadet.CourseScope
   alias Cadet.Accounts.{CourseRegistration, Team}
 
   alias Cadet.Assessments.{
@@ -83,11 +84,16 @@ defmodule Cadet.Assessments.VersionManager do
     end
   end
 
-  def save_version(
-        question = %Question{},
-        cr = %CourseRegistration{id: cr_id},
-        raw_content
-      ) do
+  def save_version(question = %Question{}, cr = %CourseRegistration{}, raw_content) do
+    with :ok <- CourseScope.check(:question, question.id, cr.course_id),
+         do: do_save_version(question, cr, raw_content)
+  end
+
+  defp do_save_version(
+         question = %Question{},
+         cr = %CourseRegistration{id: cr_id},
+         raw_content
+       ) do
     if question.type != :programming do
       {:error, {:bad_request, "Can only save version for programming questions"}}
     else
