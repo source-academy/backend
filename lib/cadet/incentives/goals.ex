@@ -107,28 +107,30 @@ defmodule Cadet.Incentives.Goals do
   updated by the student.
   """
   def record_own_event_progress(goal_uuid, course_reg = %CourseRegistration{}) do
-    case Repo.get_by(Goal, uuid: goal_uuid, course_id: course_reg.course_id) do
-      nil ->
-        {:error, {:bad_request, "User and goal are not in the same course"}}
+    Repo.transaction(fn ->
+      # Lock the goal while checking its type, dates and target so a concurrent staff edit
+      # cannot change those values between validation and the progress update.
+      goal =
+        Goal
+        |> where(uuid: ^goal_uuid, course_id: ^course_reg.course_id)
+        |> lock("FOR UPDATE")
+        |> Repo.one()
 
-      goal ->
-        cond do
-          not event_goal?(goal) ->
-            {:error, {:forbidden, "Only event goals can be updated by the student"}}
+      cond do
+        is_nil(goal) ->
+          Repo.rollback({:bad_request, "User and goal are not in the same course"})
 
-          not within_event_dates?(goal.meta, DateTime.utc_now()) ->
-            # Not an error: the frontend checks the same dates, so this only happens around the
-            # boundary, and an error would make it skip the student's other goals.
-            {:ok, nil}
+        goal.type != "Event" ->
+          Repo.rollback({:forbidden, "Only event goals can be updated by the student"})
 
-          true ->
-            add_one_occurrence(goal, course_reg.id)
-        end
-    end
+        not within_event_dates?(goal.meta, DateTime.utc_now()) ->
+          nil
+
+        true ->
+          add_one_occurrence(goal, course_reg.id)
+      end
+    end)
   end
-
-  defp event_goal?(%Goal{type: type, meta: meta}),
-    do: type == "Event" or (is_map(meta) and meta["type"] == "Event")
 
   defp within_event_dates?(meta, now) when is_map(meta) do
     released? =
@@ -162,32 +164,30 @@ defmodule Cadet.Incentives.Goals do
   # per (goal, student) serialises concurrent requests, including the first insert, so they can
   # neither lose an increment nor create a duplicate row.
   defp add_one_occurrence(%Goal{uuid: goal_uuid, target_count: target}, course_reg_id) do
-    Repo.transaction(fn ->
-      Repo.query!("SELECT pg_advisory_xact_lock($1)", [
-        :erlang.phash2({:goal_progress, goal_uuid, course_reg_id})
-      ])
+    Repo.query!("SELECT pg_advisory_xact_lock($1)", [
+      :erlang.phash2({:goal_progress, goal_uuid, course_reg_id})
+    ])
 
-      progress =
-        GoalProgress
-        |> where(goal_uuid: ^goal_uuid, course_reg_id: ^course_reg_id)
-        |> limit(1)
-        |> Repo.one()
+    progress =
+      GoalProgress
+      |> where(goal_uuid: ^goal_uuid, course_reg_id: ^course_reg_id)
+      |> limit(1)
+      |> Repo.one()
 
-      count = min(if(progress, do: progress.count, else: 0) + 1, target)
+    count = min(if(progress, do: progress.count, else: 0) + 1, target)
 
-      (progress || %GoalProgress{})
-      |> GoalProgress.changeset(%{
-        count: count,
-        completed: count >= target,
-        goal_uuid: goal_uuid,
-        course_reg_id: course_reg_id
-      })
-      |> Repo.insert_or_update()
-      |> case do
-        {:ok, result} -> result
-        {:error, changeset} -> Repo.rollback({:bad_request, full_error_messages(changeset)})
-      end
-    end)
+    (progress || %GoalProgress{})
+    |> GoalProgress.changeset(%{
+      count: count,
+      completed: count >= target,
+      goal_uuid: goal_uuid,
+      course_reg_id: course_reg_id
+    })
+    |> Repo.insert_or_update()
+    |> case do
+      {:ok, result} -> result
+      {:error, changeset} -> Repo.rollback({:bad_request, full_error_messages(changeset)})
+    end
   end
 
   def upsert_progress(attrs, goal_uuid, course_reg_id) do

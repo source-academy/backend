@@ -141,6 +141,15 @@ defmodule CadetWeb.IncentivesControllerTest do
     end
 
     @tag authenticate: :student
+    test "metadata cannot turn a manual goal into a student-updatable event goal", %{conn: conn} do
+      course_reg = conn.assigns.test_cr
+      goal = insert_goal(course_reg, "Manual", 1, %{"type" => "Event"})
+
+      assert response(post_progress(conn, course_reg, goal, %{count: 1, completed: true}), 403)
+      assert [%{progress: []}] = Goals.get_with_progress(course_reg)
+    end
+
+    @tag authenticate: :student
     test "400 for a goal in another course", %{conn: conn} do
       course_reg = conn.assigns.test_cr
       other = insert(:course)
