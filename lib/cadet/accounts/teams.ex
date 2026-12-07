@@ -191,6 +191,9 @@ defmodule Cadet.Accounts.Teams do
     new_student_ids = Enum.map(hd(student_ids), fn student -> Map.get(student, "userId") end)
 
     cond do
+      not assessment_in_course?(team.assessment_id, course_id) ->
+        {:error, {:forbidden, "Forbidden"}}
+
       not assessment_in_course?(new_assessment_id, course_id) ->
         {:error, {:bad_request, "Assessment not found in this course!"}}
 
