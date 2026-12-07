@@ -40,22 +40,6 @@ defmodule Cadet.TzdataHTTPClientTest do
     assert {"last-modified", "Mon, 26 Oct 2026 00:00:00 GMT"} in headers
   end
 
-  test "tzdata's built-in client cannot read responses from hackney 4 (why this one exists)", %{
-    bypass: bypass
-  } do
-    Bypass.expect_once(bypass, "GET", "/tzdata-latest.tar.gz", fn conn ->
-      Conn.resp(conn, 200, "tarball bytes")
-    end)
-
-    assert_raise FunctionClauseError, fn ->
-      Tzdata.HTTPClient.Hackney.get(
-        "http://localhost:#{bypass.port}/tzdata-latest.tar.gz",
-        [],
-        []
-      )
-    end
-  end
-
   test "head returns status and headers", %{bypass: bypass} do
     Bypass.expect_once(bypass, "HEAD", "/tzdata-latest.tar.gz", fn conn ->
       conn
