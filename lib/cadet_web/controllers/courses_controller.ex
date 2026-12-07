@@ -35,7 +35,14 @@ defmodule CadetWeb.CoursesController do
     user = conn.assigns.current_user
     Logger.info("Creating a new course for user #{user.id}. Super admin: #{user.super_admin}.")
 
-    params = params |> to_snake_case_atom_keys()
+    # The frontend picks the course language from the language directory and no longer sends
+    # a variant, which the course changeset still requires alongside the chapter.
+    params =
+      params
+      |> to_snake_case_atom_keys()
+      |> Map.update(:source_variant, "default", &if(&1 in [nil, ""], do: "default", else: &1))
+
+    admin_courses = CourseRegistrations.get_admin_courses_count(user)
 
     cond do
       Cadet.Env.restrict_course_creation?() and not user.super_admin ->
@@ -48,7 +55,16 @@ defmodule CadetWeb.CoursesController do
         |> put_status(:forbidden)
         |> text("Forbidden")
 
-      user.super_admin or CourseRegistrations.get_admin_courses_count(user) < 5 ->
+      # Without the restriction, course admins can create courses too, but not students or
+      # staff who are not admin of any course. Same opaque 403 as above.
+      not user.super_admin and admin_courses == 0 ->
+        Logger.error("Rejected course creation by user #{user.id}: not an admin of any course.")
+
+        conn
+        |> put_status(:forbidden)
+        |> text("Forbidden")
+
+      user.super_admin or admin_courses < 5 ->
         case Courses.create_course_config(params, user) do
           {:ok, %{course: course}} ->
             Logger.info("Successfully created course #{course.id} for user #{user.id}.")
@@ -111,8 +127,11 @@ defmodule CadetWeb.CoursesController do
 
       source_chapter(:body, :number, "Default source chapter", required: true)
 
-      source_variant(:body, Schema.ref(:SourceVariant), "Default source variant name",
-        required: true
+      source_variant(
+        :body,
+        Schema.ref(:SourceVariant),
+        "Default source variant name (\"default\" if omitted)",
+        required: false
       )
 
       module_help_text(:body, :string, "Module help text", required: true)
