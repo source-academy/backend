@@ -11,7 +11,7 @@ defmodule CadetWeb.AdminAssessmentsController do
   alias Cadet.Accounts.CourseRegistration
 
   def index(conn, %{"course_reg_id" => course_reg_id}) do
-    course_reg = Repo.get(CourseRegistration, course_reg_id)
+    course_reg = get_course_reg_in_course(conn, course_reg_id)
     {:ok, assessments} = Assessments.all_assessments(course_reg)
     assessments = Assessments.format_all_assessments(assessments)
     render(conn, "index.json", assessments: assessments)
@@ -19,12 +19,20 @@ defmodule CadetWeb.AdminAssessmentsController do
 
   def get_assessment(conn, %{"course_reg_id" => course_reg_id, "assessmentid" => assessment_id})
       when is_ecto_id(assessment_id) do
-    course_reg = Repo.get(CourseRegistration, course_reg_id)
+    course_reg = get_course_reg_in_course(conn, course_reg_id)
 
     case Assessments.assessment_with_questions_and_answers(assessment_id, course_reg) do
       {:ok, assessment} -> render(conn, "show.json", assessment: assessment)
       {:error, {status, message}} -> send_resp(conn, status, message)
     end
+  end
+
+  # Only a registration in the caller's own course can be looked up here.
+  defp get_course_reg_in_course(conn, course_reg_id) do
+    Repo.get_by(CourseRegistration,
+      id: course_reg_id,
+      course_id: conn.assigns.course_reg.course_id
+    )
   end
 
   def create(conn, %{
