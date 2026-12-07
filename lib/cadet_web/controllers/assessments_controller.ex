@@ -124,7 +124,7 @@ defmodule CadetWeb.AssessmentsController do
       "Fetching contest score leaderboard for assessment #{assessment_id} in course #{course_id}"
     )
 
-    case {:voting_question, Assessments.get_contest_voting_question(assessment_id)} do
+    case {:voting_question, Assessments.get_contest_voting_question(assessment_id, course_id)} do
       {:voting_question, voting_question} when not is_nil(voting_question) ->
         if Assessments.contest_leaderboard_visible?(
              voting_question.assessment,
@@ -156,7 +156,7 @@ defmodule CadetWeb.AssessmentsController do
       "Fetching contest popular leaderboard for assessment #{assessment_id} in course #{course_id}"
     )
 
-    case {:voting_question, Assessments.get_contest_voting_question(assessment_id)} do
+    case {:voting_question, Assessments.get_contest_voting_question(assessment_id, course_id)} do
       {:voting_question, voting_question} when not is_nil(voting_question) ->
         if Assessments.contest_leaderboard_visible?(
              voting_question.assessment,

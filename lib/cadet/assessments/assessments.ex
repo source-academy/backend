@@ -4,6 +4,7 @@ defmodule Cadet.Assessments do
   missions, sidequests, paths, etc.
   """
   use Cadet, [:context, :display]
+  alias Cadet.CourseScope
   alias Cadet.Incentives.{Achievement, Achievements, GoalProgress}
   import Ecto.Query
 
@@ -1270,13 +1271,15 @@ defmodule Cadet.Assessments do
     Repo.delete(question)
   end
 
-  def get_contest_voting_question(assessment_id) do
+  def get_contest_voting_question(assessment_id, course_id) do
     Logger.info("Fetching contest voting question for assessment #{assessment_id}")
 
     Question
     |> where(type: :voting)
     |> where(assessment_id: ^assessment_id)
-    |> preload(:assessment)
+    |> join(:inner, [q], a in assoc(q, :assessment))
+    |> where([_, a], a.course_id == ^course_id)
+    |> preload([_, a], assessment: a)
     |> Repo.one()
   end
 
@@ -1291,10 +1294,20 @@ defmodule Cadet.Assessments do
   """
   def answer_question(
         question = %Question{},
-        cr = %CourseRegistration{id: cr_id},
+        cr = %CourseRegistration{},
         raw_answer,
         force_submit
       ) do
+    with :ok <- CourseScope.check(:question, question.id, cr.course_id),
+         do: do_answer_question(question, cr, raw_answer, force_submit)
+  end
+
+  defp do_answer_question(
+         question = %Question{},
+         cr = %CourseRegistration{id: cr_id},
+         raw_answer,
+         force_submit
+       ) do
     Logger.info("Attempting to answer question #{question.id} for user #{cr_id}")
 
     result =
@@ -1479,12 +1492,18 @@ defmodule Cadet.Assessments do
     end
   end
 
-  @dialyzer {:nowarn_function, unsubmit_submission: 2}
-  def unsubmit_submission(
-        submission_id,
-        cr = %CourseRegistration{id: course_reg_id, role: role}
-      )
+  @dialyzer {:nowarn_function, unsubmit_submission: 2, do_unsubmit_submission: 2}
+  def unsubmit_submission(submission_id, cr = %CourseRegistration{})
       when is_ecto_id(submission_id) do
+    with :ok <- CourseScope.check(:submission, submission_id, cr.course_id),
+         do: do_unsubmit_submission(submission_id, cr)
+  end
+
+  defp do_unsubmit_submission(
+         submission_id,
+         cr = %CourseRegistration{id: course_reg_id, role: role}
+       )
+       when is_ecto_id(submission_id) do
     Logger.info("Unsubmitting submission #{submission_id} for user #{course_reg_id}")
 
     submission =
@@ -1721,6 +1740,12 @@ defmodule Cadet.Assessments do
   """
   def unpublish_grading(submission_id, cr = %CourseRegistration{})
       when is_ecto_id(submission_id) do
+    with :ok <- CourseScope.check(:submission, submission_id, cr.course_id),
+         do: do_unpublish_grading(submission_id, cr)
+  end
+
+  defp do_unpublish_grading(submission_id, cr = %CourseRegistration{})
+       when is_ecto_id(submission_id) do
     Logger.info("Attempting to unpublish grading for submission #{submission_id}")
 
     case can_publish?(submission_id, cr) do
@@ -1792,6 +1817,12 @@ defmodule Cadet.Assessments do
   """
   def publish_grading(submission_id, cr = %CourseRegistration{})
       when is_ecto_id(submission_id) do
+    with :ok <- CourseScope.check(:submission, submission_id, cr.course_id),
+         do: do_publish_grading(submission_id, cr)
+  end
+
+  defp do_publish_grading(submission_id, cr = %CourseRegistration{})
+       when is_ecto_id(submission_id) do
     Logger.info("Attempting to publish grading for submission #{submission_id}")
 
     case can_publish?(submission_id, cr) do
@@ -1921,6 +1952,11 @@ defmodule Cadet.Assessments do
     Returns `{:ok, nil}` on success, otherwise `{:error, {status, message}}`.
   """
   def publish_all_graded(publisher = %CourseRegistration{}, assessment_id) do
+    with :ok <- CourseScope.check(:assessment, assessment_id, publisher.course_id),
+         do: do_publish_all_graded(publisher, assessment_id)
+  end
+
+  defp do_publish_all_graded(publisher = %CourseRegistration{}, assessment_id) do
     Logger.info("Attempting to publish all graded submissions for assessment #{assessment_id}")
 
     if publisher.role == :admin do
@@ -1995,6 +2031,11 @@ defmodule Cadet.Assessments do
   """
 
   def unpublish_all(publisher = %CourseRegistration{}, assessment_id) do
+    with :ok <- CourseScope.check(:assessment, assessment_id, publisher.course_id),
+         do: do_unpublish_all(publisher, assessment_id)
+  end
+
+  defp do_unpublish_all(publisher = %CourseRegistration{}, assessment_id) do
     Logger.info("Attempting to unpublish all submissions for assessment #{assessment_id}")
 
     if publisher.role == :admin do
@@ -3143,10 +3184,16 @@ defmodule Cadet.Assessments do
     end
   end
 
-  @spec get_answers_in_submission(integer() | String.t()) ::
+  @spec get_answers_in_submission(integer() | String.t(), integer()) ::
           {:ok, {[Answer.t()], Assessment.t()}}
-          | {:error, {:bad_request, String.t()}}
-  def get_answers_in_submission(id) when is_ecto_id(id) do
+          | {:error, {:bad_request | :forbidden, String.t()}}
+  def get_answers_in_submission(id, course_id)
+      when is_ecto_id(id) do
+    with :ok <- CourseScope.check(:submission, id, course_id),
+         do: do_get_answers_in_submission(id)
+  end
+
+  defp do_get_answers_in_submission(id) when is_ecto_id(id) do
     base_query =
       Answer
       |> where(submission_id: ^id)
@@ -3248,11 +3295,29 @@ defmodule Cadet.Assessments do
           {:ok, nil}
           | {:error, {:forbidden | :bad_request | :internal_server_error, String.t()}}
   def update_grading_info(
-        %{submission_id: submission_id, question_id: question_id},
+        ids = %{submission_id: submission_id, question_id: question_id},
         attrs,
-        cr = %CourseRegistration{id: grader_id}
+        cr = %CourseRegistration{}
       )
       when is_ecto_id(submission_id) and is_ecto_id(question_id) do
+    with :ok <- CourseScope.check(:submission, submission_id, cr.course_id),
+         do: do_update_grading_info(ids, attrs, cr)
+  end
+
+  def update_grading_info(
+        _,
+        _,
+        _
+      ) do
+    {:error, {:forbidden, "User is not permitted to grade."}}
+  end
+
+  defp do_update_grading_info(
+         %{submission_id: submission_id, question_id: question_id},
+         attrs,
+         cr = %CourseRegistration{id: grader_id}
+       )
+       when is_ecto_id(submission_id) and is_ecto_id(question_id) do
     attrs = Map.put(attrs, "grader_id", grader_id)
 
     answer_query =
@@ -3305,21 +3370,23 @@ defmodule Cadet.Assessments do
     end
   end
 
-  def update_grading_info(
-        _,
-        _,
-        _
-      ) do
+  @spec force_regrade_submission(integer() | String.t(), CourseRegistration.t()) ::
+          {:ok, nil} | {:error, {:forbidden | :not_found, String.t()}}
+  def force_regrade_submission(submission_id, requesting_user = %CourseRegistration{})
+      when is_ecto_id(submission_id) do
+    with :ok <- CourseScope.check(:submission, submission_id, requesting_user.course_id),
+         do: do_force_regrade_submission(submission_id, requesting_user)
+  end
+
+  def force_regrade_submission(_, _) do
     {:error, {:forbidden, "User is not permitted to grade."}}
   end
 
-  @spec force_regrade_submission(integer() | String.t(), CourseRegistration.t()) ::
-          {:ok, nil} | {:error, {:forbidden | :not_found, String.t()}}
-  def force_regrade_submission(
-        submission_id,
-        _requesting_user = %CourseRegistration{id: grader_id}
-      )
-      when is_ecto_id(submission_id) do
+  defp do_force_regrade_submission(
+         submission_id,
+         _requesting_user = %CourseRegistration{id: grader_id}
+       )
+       when is_ecto_id(submission_id) do
     with {:get, sub} when not is_nil(sub) <- {:get, Repo.get(Submission, submission_id)},
          {:status, true} <- {:status, sub.student_id == grader_id or sub.status == :submitted} do
       GradingJob.force_grade_individual_submission(sub, true)
@@ -3333,22 +3400,28 @@ defmodule Cadet.Assessments do
     end
   end
 
-  def force_regrade_submission(_, _) do
-    {:error, {:forbidden, "User is not permitted to grade."}}
-  end
-
   @spec force_regrade_answer(
           integer() | String.t(),
           integer() | String.t(),
           CourseRegistration.t()
         ) ::
           {:ok, nil} | {:error, {:forbidden | :not_found, String.t()}}
-  def force_regrade_answer(
-        submission_id,
-        question_id,
-        _requesting_user = %CourseRegistration{id: grader_id}
-      )
+  def force_regrade_answer(submission_id, question_id, requesting_user = %CourseRegistration{})
       when is_ecto_id(submission_id) and is_ecto_id(question_id) do
+    with :ok <- CourseScope.check(:submission, submission_id, requesting_user.course_id),
+         do: do_force_regrade_answer(submission_id, question_id, requesting_user)
+  end
+
+  def force_regrade_answer(_, _, _) do
+    {:error, {:forbidden, "User is not permitted to grade."}}
+  end
+
+  defp do_force_regrade_answer(
+         submission_id,
+         question_id,
+         _requesting_user = %CourseRegistration{id: grader_id}
+       )
+       when is_ecto_id(submission_id) and is_ecto_id(question_id) do
     answer =
       Answer
       |> where(submission_id: ^submission_id, question_id: ^question_id)
@@ -3368,10 +3441,6 @@ defmodule Cadet.Assessments do
       {:status, false} ->
         {:error, {:bad_request, "Submission not submitted yet"}}
     end
-  end
-
-  def force_regrade_answer(_, _, _) do
-    {:error, {:forbidden, "User is not permitted to grade."}}
   end
 
   defp find_submission(cr = %CourseRegistration{}, assessment = %Assessment{}) do

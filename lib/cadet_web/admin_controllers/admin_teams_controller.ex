@@ -1,7 +1,7 @@
 defmodule CadetWeb.AdminTeamsController do
   use CadetWeb, :controller
   use PhoenixSwagger
-  alias Cadet.Repo
+  alias Cadet.{CourseScope, Repo}
 
   alias Cadet.Accounts.{Teams, Team}
 
@@ -84,7 +84,10 @@ defmodule CadetWeb.AdminTeamsController do
   end
 
   def delete(conn, %{"teamid" => team_id}) do
-    team = Repo.get(Team, team_id)
+    course_id = conn.assigns.course_reg.course_id
+
+    team =
+      if CourseScope.check(:team, team_id, course_id) == :ok, do: Repo.get(Team, team_id)
 
     if team do
       case Teams.delete_team(team) do
