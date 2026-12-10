@@ -220,7 +220,7 @@ defmodule Cadet.Accounts.CourseRegistrations do
   end
 
   def delete_course_registration(coursereg_id) do
-    # TODO: Handle deletions of achievement entries, etc. too
+    # TODO(#1423): Handle deletions of achievement entries, etc. too
     case CourseRegistration |> where(id: ^coursereg_id) |> Repo.one() do
       nil ->
         {:error, {:bad_request, "User course registration does not exist"}}
