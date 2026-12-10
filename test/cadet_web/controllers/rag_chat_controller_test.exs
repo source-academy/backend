@@ -1,6 +1,6 @@
 defmodule CadetWeb.RagChatControllerTest do
   use CadetWeb.ConnCase
-  use ExVCR.Mock, adapter: ExVCR.Adapter.Hackney
+  use ExVCR.Mock, adapter: Cadet.Test.ExVCRHackney
 
   alias Cadet.Courses.Course
   alias Cadet.Chatbot.{CourseDocuments, RagPipeline}

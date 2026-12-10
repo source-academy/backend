@@ -1,6 +1,6 @@
 defmodule Cadet.Chatbot.RagPipelineTest do
   use Cadet.DataCase
-  use ExVCR.Mock, adapter: ExVCR.Adapter.Hackney
+  use ExVCR.Mock, adapter: Cadet.Test.ExVCRHackney
 
   import ExUnit.CaptureLog
   import Mock
