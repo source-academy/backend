@@ -22,7 +22,7 @@ defmodule CadetWeb.Plug.CourseScopeCoverageTest do
     {:put, "#{@c}/assessments/question/:questionid/versions/:versionid/name", "versionid"} =>
       "VersionManager looks up versions through the caller's own submission",
     {:post, "#{@c}/self/goals/:uuid/progress", "uuid"} =>
-      "Goals.upsert_progress/3 (own course_reg)",
+      "Goals.record_own_event_progress/2 (own course_reg, goal looked up in its course)",
     {:post, "#{@c}/admin/users/:course_reg_id/goals/:uuid/progress", "uuid"} =>
       "Goals.upsert_progress/3 (course_reg checked by the plug)",
     {:put, "#{@c}/admin/achievements/:uuid", "uuid"} =>
