@@ -1,7 +1,6 @@
 defmodule CadetWeb.AICodeAnalysisController do
   use CadetWeb, :controller
   use PhoenixSwagger
-  require HTTPoison
   require Logger
 
   alias Cadet.{Assessments, AIComments, Courses}

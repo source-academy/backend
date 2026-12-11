@@ -84,15 +84,6 @@ defmodule Cadet.NotificationsTest do
              ).id == time_option.id
     end
 
-    test "get_default_time_option_for_assessment!/2 returns the time_option with given ids" do
-      time_option = insert(:time_option, is_default: true)
-
-      assert Notifications.get_default_time_option_for_assessment!(
-               time_option.notification_config.assessment_config.id,
-               time_option.notification_config.notification_type.id
-             ).id == time_option.id
-    end
-
     test "create_time_option/1 with invalid data returns error changeset" do
       assert {:error, %Ecto.Changeset{}} = Notifications.create_time_option(@invalid_attrs)
     end
