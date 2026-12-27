@@ -11,7 +11,7 @@ defmodule Cadet.Credo.TodoNeedsIssue do
       """
     ]
 
-  @pattern ~r/#\s*(TODO|FIXME)\b(?!\(#\d+\))/
+  @pattern ~r/#\s*:?(TODO|FIXME)\b(?!\(#\d+\))/
 
   @impl true
   def run(%Credo.SourceFile{} = source_file, params) do
