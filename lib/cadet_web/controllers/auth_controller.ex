@@ -107,7 +107,7 @@ defmodule CadetWeb.AuthController do
   def refresh(conn, %{"refresh_token" => refresh_token}) do
     Logger.info("Attempting to refresh tokens for the provided refresh token.")
 
-    # TODO: Refactor to use refresh after guardian_db > v1.1.0 is released.
+    # TODO(#1439): Refactor to use refresh after guardian_db > v1.1.0 is released.
     case Guardian.resource_from_token(refresh_token) do
       {:ok, user, %{"typ" => "refresh"}} ->
         Logger.info("Successfully refreshed tokens for user with ID #{user.id}.")
