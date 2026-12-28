@@ -1,8 +1,4 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended",
-    ":dependencyDashboard",
-    ":label(dependencies)"
-  ]
+  "extends": ["github>source-academy/.github"]
 }
