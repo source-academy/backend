@@ -2093,7 +2093,7 @@ defmodule Cadet.Assessments do
 
   @spec update_xp_bonus(Submission.t()) ::
           {:ok, Submission.t()} | {:error, Ecto.Changeset.t()}
-  # TODO: Should destructure and pattern match on the function
+  # TODO(#1437): Should destructure and pattern match on the function
   defp update_xp_bonus(submission = %Submission{id: submission_id}) do
     Logger.info("Updating XP bonus for submission #{submission_id}")
     # to ensure backwards compatibility
