@@ -16,26 +16,12 @@ defmodule CadetWeb.IncentivesController do
     )
   end
 
-  def update_progress(conn, %{"uuid" => uuid, "progress" => progress}) do
-    course_reg_id = conn.assigns.course_reg.id
-
-    progress
-    |> json_to_progress(uuid, course_reg_id)
-    |> Goals.upsert_progress(uuid, course_reg_id)
+  # The client's count and completed values are not used: the server adds one occurrence of the
+  # event and works out completion itself (see Goals.record_own_event_progress/2).
+  def update_progress(conn, %{"uuid" => uuid, "progress" => _progress}) do
+    uuid
+    |> Goals.record_own_event_progress(conn.assigns.course_reg)
     |> handle_standard_result(conn)
-  end
-
-  defp json_to_progress(json, uuid, course_reg_id) do
-    json =
-      json
-      |> snake_casify_string_keys_recursive()
-
-    %{
-      count: Map.get(json, "count"),
-      completed: Map.get(json, "completed"),
-      goal_uuid: uuid,
-      course_reg_id: course_reg_id
-    }
   end
 
   swagger_path :index_achievements do
@@ -61,7 +47,14 @@ defmodule CadetWeb.IncentivesController do
   swagger_path :update_progress do
     post("/courses/{course_id}/self/goals/{uuid}/progress")
 
-    summary("Inserts or updates own goal progress of specifed goal")
+    summary("Records one occurrence of an event towards own Event goal")
+
+    description(
+      "The server adds one to the stored count (up to the goal's target) and works out " <>
+        "completion itself; the count and completed values in the body are ignored. Events " <>
+        "before the goal's release or after its deadline are not counted."
+    )
+
     security([%{JWT: []}])
 
     parameters do
@@ -70,12 +63,14 @@ defmodule CadetWeb.IncentivesController do
       progress(
         :body,
         Schema.ref(:GoalProgress),
-        "The goal progress to insert or update",
+        "Required for compatibility; its values are ignored",
         required: true
       )
     end
 
     response(204, "Success")
+    response(400, "Goal is not in the user's course")
+    response(403, "Goal is not an Event goal")
     response(401, "Unauthorised")
   end
 
