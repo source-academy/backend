@@ -183,10 +183,10 @@ defmodule CadetWeb.Router do
     delete("/users/:course_reg_id", AdminUserController, :delete_user)
 
     put("/config", AdminCoursesController, :update_course_config)
-    # TODO(#1424): Missing corresponding Swagger path entry
+    # TODO(#1440): Missing corresponding Swagger path entry
     get("/config/assessment_configs", AdminCoursesController, :get_assessment_configs)
     put("/config/assessment_configs", AdminCoursesController, :update_assessment_configs)
-    # TODO(#1424): Missing corresponding Swagger path entry
+    # TODO(#1440): Missing corresponding Swagger path entry
     delete(
       "/config/assessment_config/:assessment_config_id",
       AdminCoursesController,
@@ -277,7 +277,7 @@ defmodule CadetWeb.Router do
     get("/users/:course_reg_id/assessments", AdminAssessmentsController, :index)
 
     # The admin route for getting assessment information for a specifc user
-    # TODO(#1424): Missing Swagger path
+    # TODO(#1440): Missing Swagger path
     get(
       "/users/:course_reg_id/assessments/:assessmentid",
       AdminAssessmentsController,

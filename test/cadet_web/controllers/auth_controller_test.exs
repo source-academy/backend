@@ -1,6 +1,6 @@
 defmodule CadetWeb.AuthControllerTest do
   use CadetWeb.ConnCase
-  use ExVCR.Mock, adapter: ExVCR.Adapter.Hackney
+  use ExVCR.Mock, adapter: Cadet.Test.ExVCRHackney
 
   import Cadet.Factory
   import Mock
