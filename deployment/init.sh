@@ -24,7 +24,7 @@ systemctl daemon-reload
 mkdir -p "$(dirname "$PKGPATH")"
 rm -f "$PKGPATH"
 curl -L "$PKGURL" > "$PKGPATH"
-# FIXME add some checksumming
+# FIXME(#1448): add some checksumming
 
 systemctl stop cadet
 rm -rf "$BASEDIR"
