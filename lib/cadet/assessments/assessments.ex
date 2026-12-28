@@ -1661,7 +1661,7 @@ defmodule Cadet.Assessments do
     end
   end
 
-  defp can_publish?(submission_id, cr = %CourseRegistration{id: course_reg_id, role: role}) do
+  defp can_publish?(submission_id, cr = %CourseRegistration{id: course_reg_id}) do
     Logger.info(
       "Checking if submission #{submission_id} can be published by user #{course_reg_id}"
     )
@@ -1675,6 +1675,18 @@ defmodule Cadet.Assessments do
 
     Logger.debug("Fetched submission: #{inspect(submission)}")
 
+    if is_nil(submission) do
+      {:submission_found?, false}
+    else
+      check_can_publish(submission, submission_id, cr)
+    end
+  end
+
+  defp check_can_publish(
+         submission,
+         submission_id,
+         cr = %CourseRegistration{id: course_reg_id, role: role}
+       ) do
     # allows staff to unpublish own assessment
     bypass = role in @bypass_closed_roles and submission.student_id == course_reg_id
     Logger.info("Bypass restrictions: #{bypass}")
@@ -1690,8 +1702,7 @@ defmodule Cadet.Assessments do
 
     Logger.info("Effective student ID: #{effective_student_id}")
 
-    with {:submission_found?, true} <- {:submission_found?, is_map(submission)},
-         {:status, :submitted} <- {:status, submission.status},
+    with {:status, :submitted} <- {:status, submission.status},
          {:is_manually_graded?, true} <-
            {:is_manually_graded?, submission.assessment.config.is_manually_graded},
          {:fully_graded?, true} <- {:fully_graded?, is_fully_graded?(submission_id)},
@@ -1704,9 +1715,6 @@ defmodule Cadet.Assessments do
     else
       err ->
         case err do
-          {:submission_found?, false} ->
-            Logger.error("Submission #{submission_id} not found")
-
           {:status, _} ->
             Logger.error("Submission #{submission_id} is not in a submitted state")
 
@@ -2317,24 +2325,6 @@ defmodule Cadet.Assessments do
     ) == :lt
   end
 
-  def fetch_contest_voting_assesment_id(assessment_id) do
-    contest_number =
-      Assessment
-      |> where(id: ^assessment_id)
-      |> select([a], a.number)
-      |> Repo.one()
-
-    if is_nil(contest_number) do
-      nil
-    else
-      Assessment
-      |> join(:inner, [a], q in assoc(a, :questions))
-      |> where([a, q], q.question["contest_number"] == ^contest_number)
-      |> select([a], a.id)
-      |> Repo.one()
-    end
-  end
-
   @doc """
   Fetches all contests for the course id where the voting assessment has been published
 
@@ -2484,9 +2474,6 @@ defmodule Cadet.Assessments do
       Logger.info("Started update_final_contest_leaderboards")
 
       voting_questions_to_update = fetch_voting_questions_due_yesterday() || []
-
-      voting_questions_to_update =
-        if is_nil(voting_questions_to_update), do: [], else: voting_questions_to_update
 
       scores =
         Enum.map(voting_questions_to_update, fn qn ->

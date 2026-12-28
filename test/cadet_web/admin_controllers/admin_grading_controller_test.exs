@@ -974,6 +974,18 @@ defmodule CadetWeb.AdminGradingControllerTest do
       submission_db = Repo.get(Submission, submission.id)
       assert submission_db.is_grading_published == false
     end
+
+    @tag authenticate: :admin
+    test "a submission that does not exist is not found", %{conn: conn, course: course} do
+      admin = insert(:course_registration, %{role: :admin, course: course})
+
+      conn =
+        conn
+        |> sign_in(admin.user)
+        |> post(build_url_unpublish(course.id, 0))
+
+      assert response(conn, 404) == "Submission not found"
+    end
   end
 
   describe "POST /:submissionid/publish_grades" do
@@ -1089,6 +1101,18 @@ defmodule CadetWeb.AdminGradingControllerTest do
 
       submission_db = Repo.get(Submission, submission.id)
       assert submission_db.is_grading_published == true
+    end
+
+    @tag authenticate: :admin
+    test "a submission that does not exist is not found", %{conn: conn, course: course} do
+      admin = insert(:course_registration, %{role: :admin, course: course})
+
+      conn =
+        conn
+        |> sign_in(admin.user)
+        |> post(build_url_publish(course.id, 0))
+
+      assert response(conn, 404) == "Submission not found"
     end
   end
 

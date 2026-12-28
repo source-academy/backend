@@ -7,12 +7,6 @@ defmodule CadetWeb.ViewHelper do
     transform_map_for_view(course_reg, %{name: fn st -> st.user.name end, id: :id})
   end
 
-  def unsubmitted_by_builder(nil), do: nil
-
-  def unsubmitted_by_builder(staff) do
-    build_staff(staff)
-  end
-
   def grader_builder(nil), do: nil
 
   def grader_builder(_) do
