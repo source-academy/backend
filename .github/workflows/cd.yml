@@ -57,11 +57,25 @@ jobs:
           mix deps.get
       - name: mix release
         run: mix release --overwrite
+      # action-gh-release does not move an existing tag, so the rolling release is recreated.
+      - name: Remove the previous release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: latest-${{ env.GITHUB_REF_SLUG }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG"
+          fi
       - name: Create release
-        uses: marvinpinto/action-automatic-releases@latest
+        uses: softprops/action-gh-release@v3
         with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          automatic_release_tag: latest-${{ env.GITHUB_REF_SLUG }}
+          tag_name: latest-${{ env.GITHUB_REF_SLUG }}
+          target_commitish: ${{ github.sha }}
           prerelease: ${{ env.GITHUB_REF_SLUG == 'master' || env.GITHUB_REF_SLUG == 'main' }}
-          title: Latest commit on ${{ env.GITHUB_REF_SLUG }}
+          name: Latest commit on ${{ env.GITHUB_REF_SLUG }}
+          body: Built from ${{ github.sha }}.
+          fail_on_unmatched_files: true
           files: _build/prod/cadet-0.0.1.tar.gz
