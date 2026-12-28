@@ -18,18 +18,59 @@ defmodule Cadet.Assets.Assets do
       if object_exists?(prefix, folder_name, file_name) do
         {:error, {:bad_request, "File already exists"}}
       else
-        file = upload_params.path
-
         s3_path = "#{prefix}#{folder_name}/#{file_name}"
 
-        file
-        |> Upload.stream_file()
-        |> S3.upload(bucket(), s3_path)
-        |> ExAws.request!()
+        upload_file(upload_params.path, s3_path)
 
         "https://#{bucket()}.s3.amazonaws.com/#{s3_path}"
       end
     end
+  end
+
+  # While S3 completes a multipart upload it may send whitespace before the XML response to
+  # keep the connection open, and ex_aws_s3 then fails to parse a response for an upload that
+  # succeeded. If the request raises or exits, the upload only counts as done if the object
+  # now stored at the key has exactly this file's content (its ETag matches); otherwise the
+  # failure is passed on. A concurrent upload of different bytes to the same key does not
+  # match.
+  defp upload_file(path, s3_path) do
+    path
+    |> Upload.stream_file()
+    |> S3.upload(bucket(), s3_path)
+    |> ExAws.request!()
+  rescue
+    error ->
+      if stored_content_matches?(path, s3_path), do: :ok, else: reraise(error, __STACKTRACE__)
+  catch
+    :exit, reason -> if stored_content_matches?(path, s3_path), do: :ok, else: exit(reason)
+  end
+
+  defp stored_content_matches?(path, s3_path) do
+    case bucket() |> S3.head_object(s3_path) |> ExAws.request() do
+      {:ok, %{headers: headers}} -> etag(headers) == multipart_etag(path)
+      _ -> false
+    end
+  end
+
+  defp etag(headers) do
+    Enum.find_value(headers, fn {name, value} ->
+      if String.downcase(name) == "etag", do: String.trim(value, "\"")
+    end)
+  end
+
+  @doc false
+  # The ETag S3 gives an object uploaded in parts: the MD5 of the parts' MD5 digests, then
+  # "-" and the number of parts. Parts are split the way ExAws.S3.Upload.stream_file/1 does;
+  # an empty file is uploaded as one empty part.
+  def multipart_etag(path) do
+    part_digests =
+      case path |> Upload.stream_file() |> Enum.map(&:crypto.hash(:md5, &1)) do
+        [] -> [:crypto.hash(:md5, "")]
+        digests -> digests
+      end
+
+    digest = Base.encode16(:crypto.hash(:md5, part_digests), case: :lower)
+    "#{digest}-#{length(part_digests)}"
   end
 
   def list_assets(prefix, folder_name) do

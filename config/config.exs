@@ -1,8 +1,3 @@
-# This file is responsible for configuring your application
-# and its dependencies with the aid of the Config module.
-#
-# This configuration file is loaded before any dependency and
-# is restricted to this project.
 import Config
 
 config :cadet, environment: Mix.env()
@@ -73,8 +68,6 @@ config :ex_aws, :hackney_opts, recv_timeout: 660_000
 
 # Configure Arc File Upload
 config :arc, virtual_host: true
-# Or uncomment below to use local storage
-# config :arc, storage: Arc.Storage.Local
 
 # Configures Sentry
 config :sentry,
@@ -84,6 +77,14 @@ config :sentry,
   enable_source_code_context: true,
   root_source_code_path: File.cwd!(),
   context_lines: 5
+
+# tzdata's built-in HTTP client only works with hackney 1.x (see Cadet.TzdataHTTPClient)
+config :tzdata, :http_client, Cadet.TzdataHTTPClient
+
+# hackney 4 negotiates HTTP/2 by default, which changes response headers to lower case;
+# some libraries (e.g. Sentry's rate-limit handling) look headers up with exact case.
+# Keep HTTP/1.1, as with hackney 1.x.
+config :hackney, default_protocols: [:http1]
 
 # Configure Phoenix Swagger
 config :cadet, :phoenix_swagger,

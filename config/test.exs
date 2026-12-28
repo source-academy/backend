@@ -104,3 +104,6 @@ config :openai,
 config :cadet, :rag_documents,
   bucket: "test-pixelbot-documents",
   region: "us-east-1"
+
+# Tests must not poll data.iana.org (and ExVCR mocks :hackney while cassettes are active)
+config :tzdata, :autoupdate, :disabled
