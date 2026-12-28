@@ -1,6 +1,6 @@
 defmodule Cadet.Autograder.LambdaWorkerTest do
   use Cadet.DataCase
-  use ExVCR.Mock, adapter: ExVCR.Adapter.Hackney
+  use ExVCR.Mock, adapter: Cadet.Test.ExVCRHackney
   use Oban.Testing, repo: Cadet.Repo
 
   import ExUnit.CaptureLog

@@ -1,7 +1,7 @@
 defmodule Cadet.DevicesTest do
   use Cadet.DataCase
 
-  use ExVCR.Mock, adapter: ExVCR.Adapter.Hackney
+  use ExVCR.Mock, adapter: Cadet.Test.ExVCRHackney
 
   alias Cadet.{Devices, Repo}
   alias Cadet.Devices.DeviceRegistration

@@ -1,10 +1,11 @@
 defmodule CadetWeb.AdminAssetsControllerTest do
   use CadetWeb.ConnCase
-  use ExVCR.Mock, adapter: ExVCR.Adapter.Hackney
+  use ExVCR.Mock, adapter: Cadet.Test.ExVCRHackney
 
   alias Cadet.Courses.Course
   alias Cadet.Repo
   alias CadetWeb.AdminAssetsController
+  alias Cadet.Test.FakeS3
 
   import Ecto.Query, only: [where: 2]
 
@@ -155,15 +156,21 @@ defmodule CadetWeb.AdminAssetsControllerTest do
     test "upload file", %{conn: conn} do
       course_id = conn.assigns.course_id
 
-      use_cassette "aws/controller_upload_asset#1" do
-        conn =
-          post(conn, build_url(course_id, "testFolder/test.png"), %{
-            "upload" => build_upload("test/fixtures/upload.png")
-          })
+      fake = FakeS3.start()
 
-        assert json_response(conn, 200) ===
-                 "https://#{bucket()}.s3.amazonaws.com/courses-test/#{course_id}/testFolder/test.png"
-      end
+      conn =
+        post(conn, build_url(course_id, "testFolder/test.png"), %{
+          "upload" => build_upload("test/fixtures/upload.png")
+        })
+
+      assert json_response(conn, 200) ===
+               "https://#{bucket()}.s3.amazonaws.com/courses-test/#{course_id}/testFolder/test.png"
+
+      FakeS3.assert_uploaded(
+        fake,
+        "/#{bucket()}/courses-test/#{course_id}/testFolder/test.png",
+        File.read!("test/fixtures/upload.png")
+      )
     end
   end
 
@@ -218,15 +225,21 @@ defmodule CadetWeb.AdminAssetsControllerTest do
     test "upload file", %{conn: conn} do
       course_id = conn.assigns.course_id
 
-      use_cassette "aws/controller_upload_asset#2" do
-        conn =
-          post(conn, build_url(course_id, "testFolder/nestedFolder/test.png"), %{
-            "upload" => build_upload("test/fixtures/upload.png")
-          })
+      fake = FakeS3.start()
 
-        assert json_response(conn, 200) ===
-                 "https://#{bucket()}.s3.amazonaws.com/courses-test/#{course_id}/testFolder/nestedFolder/test.png"
-      end
+      conn =
+        post(conn, build_url(course_id, "testFolder/nestedFolder/test.png"), %{
+          "upload" => build_upload("test/fixtures/upload.png")
+        })
+
+      assert json_response(conn, 200) ===
+               "https://#{bucket()}.s3.amazonaws.com/courses-test/#{course_id}/testFolder/nestedFolder/test.png"
+
+      FakeS3.assert_uploaded(
+        fake,
+        "/#{bucket()}/courses-test/#{course_id}/testFolder/nestedFolder/test.png",
+        File.read!("test/fixtures/upload.png")
+      )
     end
   end
 
@@ -264,15 +277,21 @@ defmodule CadetWeb.AdminAssetsControllerTest do
 
       set_course_prefix(course_id)
 
-      use_cassette "aws/controller_upload_asset#3" do
-        conn =
-          post(conn, build_url(course_id, "testFolder/nestedFolder/test.png"), %{
-            "upload" => build_upload("test/fixtures/upload.png")
-          })
+      fake = FakeS3.start()
 
-        assert json_response(conn, 200) ===
-                 "https://#{bucket()}.s3.amazonaws.com/#{custom_prefix()}testFolder/nestedFolder/test.png"
-      end
+      conn =
+        post(conn, build_url(course_id, "testFolder/nestedFolder/test.png"), %{
+          "upload" => build_upload("test/fixtures/upload.png")
+        })
+
+      assert json_response(conn, 200) ===
+               "https://#{bucket()}.s3.amazonaws.com/#{custom_prefix()}testFolder/nestedFolder/test.png"
+
+      FakeS3.assert_uploaded(
+        fake,
+        "/#{bucket()}/#{custom_prefix()}testFolder/nestedFolder/test.png",
+        File.read!("test/fixtures/upload.png")
+      )
     end
   end
 
