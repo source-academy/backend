@@ -17,6 +17,9 @@ on:
       - "!config/*.example"
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   ci:
     name: Run CI
