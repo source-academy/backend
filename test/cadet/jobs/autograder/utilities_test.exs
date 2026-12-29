@@ -132,7 +132,8 @@ defmodule Cadet.Autograder.UtilitiesTest do
         |> Utilities.fetch_submissions(assessment.course_id)
         |> Enum.map(&%{student_id: &1.student_id, submission_id: &1.submission.id})
 
-      assert results == expected
+      # fetch_submissions has no ORDER BY, so compare without relying on the row order
+      assert Enum.sort_by(results, & &1.student_id) == Enum.sort_by(expected, & &1.student_id)
     end
 
     test "it returns list of students without matching submissions for individual assessments", %{
@@ -184,7 +185,8 @@ defmodule Cadet.Autograder.UtilitiesTest do
           }
         )
 
-      assert results == expected
+      # fetch_submissions has no ORDER BY, so compare without relying on the row order
+      assert Enum.sort_by(results, & &1.student_id) == Enum.sort_by(expected, & &1.student_id)
     end
   end
 
