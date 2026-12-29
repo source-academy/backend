@@ -483,6 +483,22 @@ defmodule CadetWeb.AssessmentsController do
         swagger_schema do
           properties do
             id(:integer, "The question ID", required: true)
+            blocking(:boolean, "Must it be passed before the next question?")
+            lastModifiedAt(:string, "When the answer was last modified", format: "date-time")
+
+            contestEntries(
+              :array,
+              "Entries to vote on, for a voting question",
+              items: %{type: :object}
+            )
+
+            scoreLeaderboard(Schema.array(:ContestEntries), "Top entries by score, for voting")
+
+            popularVoteLeaderboard(
+              Schema.array(:ContestEntries),
+              "Top entries by popular vote, for voting"
+            )
+
             type(:string, "The question type (mcq/programming)", required: true)
             content(:string, "The question content", required: true)
 
@@ -494,7 +510,13 @@ defmodule CadetWeb.AssessmentsController do
               "MCQ choices if question type is mcq"
             )
 
-            solution(:integer, "Solution to a mcq question if it belongs to path assessment")
+            solution(
+              %PhoenixSwagger.Schema{
+                description:
+                  "The correct choice (mcq) or the model solution (programming), if shown"
+              },
+              ""
+            )
 
             answer(
               %PhoenixSwagger.Schema{
@@ -532,14 +554,7 @@ defmodule CadetWeb.AssessmentsController do
             gradedAt(:string, "Last graded at", format: "date-time", required: false)
 
             xp(:integer, "Final XP given to this question. Only provided for students.")
-            grade(:integer, "Final grade given to this question. Only provided for students.")
             comments(:string, "String of comments given to a student's answer", required: false)
-
-            maxGrade(
-              :integer,
-              "The max grade for this question",
-              required: true
-            )
 
             maxXp(
               :integer,
@@ -560,6 +575,7 @@ defmodule CadetWeb.AssessmentsController do
       MCQChoice:
         swagger_schema do
           properties do
+            id(:integer, "The choice ID", required: true)
             content(:string, "The choice content", required: true)
             hint(:string, "The hint", required: true)
           end
@@ -586,6 +602,10 @@ defmodule CadetWeb.AssessmentsController do
         swagger_schema do
           properties do
             chapter(:integer)
+            variant(:string)
+            execTimeMs(:integer)
+            languageOptions(:object)
+            runtime(:string)
 
             language(
               :string,
@@ -597,17 +617,7 @@ defmodule CadetWeb.AssessmentsController do
               "The evaluator of the language, by its id in the language directory (for example \"ocamlJsOfOCaml\")"
             )
 
-            globals(
-              Schema.new do
-                type(:array)
-
-                items(
-                  Schema.new do
-                    type(:string)
-                  end
-                )
-              end
-            )
+            globals(:object, "Names made available to programs, with their values")
 
             external(
               Schema.ref(:ExternalLibrary),
@@ -649,9 +659,11 @@ defmodule CadetWeb.AssessmentsController do
         end,
       Leaderboard:
         swagger_schema do
-          description("A list of top entries for leaderboard")
-          type(:array)
-          items(Schema.ref(:ContestEntries))
+          description("The top entries of a contest")
+
+          properties do
+            leaderboard(Schema.array(:ContestEntries), "The top entries", required: true)
+          end
         end,
       ContestEntries:
         swagger_schema do
@@ -659,7 +671,15 @@ defmodule CadetWeb.AssessmentsController do
             submission_id(:integer, "The submission ID", required: true)
             student_name(:string, "Name of the student", required: true)
             student_username(:string, "Username of the student", required: true)
-            answer(:string, "The code that the student submitted", required: true)
+
+            answer(
+              %PhoenixSwagger.Schema{
+                description: "The submission: the code, or the answer as stored"
+              },
+              "",
+              required: true
+            )
+
             rank(:integer, "Rank of the entry", required: true)
             final_score(:number, "The score that the student obtained", required: true)
           end

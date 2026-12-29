@@ -325,7 +325,7 @@ defmodule CadetWeb.RagChatController do
     security([%{JWT: []}])
 
     produces("application/json")
-    response(200, "OK")
+    response(200, "OK", Schema.ref(:ChatConversation))
     response(401, "Unauthorised")
     response(422, "The conversation could not be created")
   end
@@ -355,7 +355,7 @@ defmodule CadetWeb.RagChatController do
       )
     end
 
-    response(200, "OK")
+    response(200, "OK", Schema.ref(:ChatReply))
     response(400, "Missing or invalid parameter(s)")
     response(401, "Unauthorised")
     response(403, "Pixel is not enabled for this course")

@@ -128,10 +128,14 @@ defmodule CadetWeb.AdminGoalsController do
       course_id(:path, :integer, "Course ID", required: true)
       uuid(:path, :string, "Goal UUID", required: true, format: :uuid)
 
-      goal(
+      body(
         :body,
-        Schema.ref(:Goal),
-        "The goal to insert, or properties to update",
+        Schema.new do
+          properties do
+            goal(Schema.ref(:Goal), "The goal to insert, or properties to update", required: true)
+          end
+        end,
+        "Request body",
         required: true
       )
     end
@@ -151,10 +155,16 @@ defmodule CadetWeb.AdminGoalsController do
     parameters do
       course_id(:path, :integer, "Course ID", required: true)
 
-      goals(
+      body(
         :body,
-        Schema.array(:Goal),
-        "The goals to insert or sets of properties to update",
+        Schema.new do
+          properties do
+            goals(Schema.array(:Goal), "The goals to insert or sets of properties to update",
+              required: true
+            )
+          end
+        end,
+        "Request body",
         required: true
       )
     end
@@ -175,10 +185,16 @@ defmodule CadetWeb.AdminGoalsController do
       uuid(:path, :string, "Goal UUID", required: true, format: :uuid)
       courseRegId(:path, :integer, "Course Reg ID", required: true)
 
-      progress(
+      body(
         :body,
-        Schema.ref(:GoalProgress),
-        "The goal progress to insert or update",
+        Schema.new do
+          properties do
+            progress(Schema.ref(:GoalProgress), "The goal progress to insert or update",
+              required: true
+            )
+          end
+        end,
+        "Request body",
         required: true
       )
     end

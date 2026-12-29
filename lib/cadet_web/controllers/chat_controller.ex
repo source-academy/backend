@@ -60,7 +60,7 @@ defmodule CadetWeb.ChatController do
       )
     end
 
-    response(200, "OK")
+    response(200, "OK", Schema.ref(:ChatReply))
     response(400, "Missing or invalid parameter(s)")
     response(401, "Unauthorised")
     response(404, "No conversation found for user")
@@ -191,8 +191,28 @@ defmodule CadetWeb.ChatController do
     security([%{JWT: []}])
 
     produces("application/json")
-    response(200, "OK")
+    response(200, "OK", Schema.ref(:ChatConversation))
     response(401, "Unauthorised")
     response(422, "The conversation could not be created")
+  end
+
+  def swagger_definitions do
+    %{
+      ChatConversation:
+        swagger_schema do
+          properties do
+            conversationId(:integer, "Conversation ID", required: true)
+            messages(:array, "The messages so far", required: true, items: %{type: :object})
+            maxContentSize(:integer, "Longest message accepted", required: true)
+          end
+        end,
+      ChatReply:
+        swagger_schema do
+          properties do
+            conversationId(:integer, "Conversation ID", required: true)
+            response(:string, "The reply", required: true)
+          end
+        end
+    }
   end
 end

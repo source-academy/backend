@@ -352,6 +352,7 @@ defmodule CadetWeb.AdminUserController do
           properties do
             username(:string, "The user's username")
             role(:string, "The user's role. Can be 'student', 'staff', or 'admin'")
+            group(:string, "The user's group")
           end
         end
     }

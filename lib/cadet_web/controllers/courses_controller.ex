@@ -212,23 +212,7 @@ defmodule CadetWeb.CoursesController do
             pixelbotRoutingPrompt(:string, "Routing prompt of Pixel")
             pixelbotAnswerPrompt(:string, "Answer prompt of Pixel")
             feedbackUrl(:string, "Feedback URL")
-            assessmentTypes(Schema.array(:AssessmentConfiguration), "Assessment configurations")
-          end
-        end,
-      AssessmentConfiguration:
-        swagger_schema do
-          properties do
-            assessmentConfigId(:integer, "ID", required: true)
-            type(:string, "Name of the type", required: true)
-            displayInDashboard(:boolean, "Shown in the grading summary")
-            isMinigame(:boolean, "Is a minigame")
-            isManuallyGraded(:boolean, "Is graded by staff")
-            hasVotingFeatures(:boolean, "Has voting features")
-            hasTokenCounter(:boolean, "Has a token counter")
-            earlySubmissionXp(:integer, "XP bonus for early submission")
-            hoursBeforeEarlyXpDecay(:integer, "Hours before the bonus decays")
-            isGradingAutoPublished(:boolean, "Grading is published automatically")
-            isAutosaveEnabled(:boolean, "Autosave is enabled")
+            assessmentTypes(schema_array(:string), "Names of the assessment types")
           end
         end,
       SourceVariant:

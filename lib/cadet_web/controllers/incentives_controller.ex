@@ -69,10 +69,18 @@ defmodule CadetWeb.IncentivesController do
       course_id(:path, :integer, "Course ID", required: true)
       uuid(:path, :string, "Goal UUID", required: true, format: :uuid)
 
-      progress(
+      body(
         :body,
-        Schema.ref(:GoalProgress),
-        "Required for compatibility; its values are ignored",
+        Schema.new do
+          properties do
+            progress(
+              Schema.ref(:GoalProgress),
+              "Required for compatibility; its values are ignored",
+              required: true
+            )
+          end
+        end,
+        "Request body",
         required: true
       )
     end

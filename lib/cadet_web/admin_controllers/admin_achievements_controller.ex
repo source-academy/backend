@@ -75,10 +75,18 @@ defmodule CadetWeb.AdminAchievementsController do
         format: :uuid
       )
 
-      achievement(
+      body(
         :body,
-        Schema.ref(:Achievement),
-        "The achievement to insert, or properties to update",
+        Schema.new do
+          properties do
+            achievement(
+              Schema.ref(:Achievement),
+              "The achievement to insert, or properties to update",
+              required: true
+            )
+          end
+        end,
+        "Request body",
         required: true
       )
     end
@@ -98,10 +106,18 @@ defmodule CadetWeb.AdminAchievementsController do
     parameters do
       course_id(:path, :integer, "Course ID", required: true)
 
-      achievement(
+      body(
         :body,
-        Schema.array(:Achievement),
-        "The achievements to insert or sets of properties to update",
+        Schema.new do
+          properties do
+            achievements(
+              Schema.array(:Achievement),
+              "The achievements to insert or sets of properties to update",
+              required: true
+            )
+          end
+        end,
+        "Request body",
         required: true
       )
     end

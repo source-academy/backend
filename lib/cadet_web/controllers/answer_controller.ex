@@ -137,7 +137,7 @@ defmodule CadetWeb.AnswerController do
       )
     end
 
-    response(200, "OK")
+    response(200, "OK", Schema.ref(:LastModified))
     response(400, "Missing or invalid parameter(s)")
     response(401, "Unauthorised")
     response(403, "Assessment not open")
@@ -146,6 +146,12 @@ defmodule CadetWeb.AnswerController do
 
   def swagger_definitions do
     %{
+      LastModified:
+        swagger_schema do
+          properties do
+            lastModified(:boolean, "Whether it was modified after the given time", required: true)
+          end
+        end,
       Answer:
         swagger_schema do
           properties do

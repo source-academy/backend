@@ -266,7 +266,7 @@ defmodule CadetWeb.AdminPixelbotDocumentsController do
       course_id(:path, :integer, "Course ID", required: true)
     end
 
-    response(200, "OK")
+    response(200, "OK", Schema.ref(:PixelDocuments))
     response(401, "Unauthorised")
     response(403, "Forbidden")
   end
@@ -286,7 +286,7 @@ defmodule CadetWeb.AdminPixelbotDocumentsController do
       files(:formData, :file, "The files to upload", required: true)
     end
 
-    response(200, "OK")
+    response(200, "OK", Schema.ref(:PixelUpload))
     response(400, "Missing or invalid parameter(s)")
     response(401, "Unauthorised")
     response(403, "Forbidden")
@@ -320,7 +320,7 @@ defmodule CadetWeb.AdminPixelbotDocumentsController do
       )
     end
 
-    response(200, "OK")
+    response(200, "OK", Schema.ref(:PixelDocuments))
     response(400, "Missing or invalid parameter(s)")
     response(401, "Unauthorised")
     response(403, "Forbidden")
@@ -352,7 +352,7 @@ defmodule CadetWeb.AdminPixelbotDocumentsController do
       )
     end
 
-    response(200, "OK")
+    response(200, "OK", Schema.ref(:PixelDocument))
     response(400, "Missing or invalid parameter(s)")
     response(401, "Unauthorised")
     response(403, "Forbidden")
@@ -390,7 +390,7 @@ defmodule CadetWeb.AdminPixelbotDocumentsController do
       course_id(:path, :integer, "Course ID", required: true)
     end
 
-    response(200, "OK")
+    response(200, "OK", Schema.ref(:PixelDocumentMap))
     response(401, "Unauthorised")
     response(403, "Forbidden")
   end
@@ -420,7 +420,7 @@ defmodule CadetWeb.AdminPixelbotDocumentsController do
       )
     end
 
-    response(200, "OK")
+    response(200, "OK", Schema.ref(:PixelCategory))
     response(400, "Missing or invalid parameter(s)")
     response(401, "Unauthorised")
     response(403, "Forbidden")
@@ -452,7 +452,7 @@ defmodule CadetWeb.AdminPixelbotDocumentsController do
       )
     end
 
-    response(200, "OK")
+    response(200, "OK", Schema.ref(:PixelCategory))
     response(400, "Missing or invalid parameter(s)")
     response(401, "Unauthorised")
     response(403, "Forbidden")
@@ -476,5 +476,56 @@ defmodule CadetWeb.AdminPixelbotDocumentsController do
     response(401, "Unauthorised")
     response(403, "Forbidden")
     response(404, "Category not found")
+  end
+
+  def swagger_definitions do
+    %{
+      PixelDocuments:
+        swagger_schema do
+          properties do
+            categories(Schema.array(:PixelCategory), "Categories", required: true)
+            documents(Schema.array(:PixelDocument), "Documents", required: true)
+          end
+        end,
+      PixelCategory:
+        swagger_schema do
+          properties do
+            id(:integer, "ID", required: true)
+            name(:string, "Name", required: true)
+          end
+        end,
+      PixelDocument:
+        swagger_schema do
+          properties do
+            id(:integer, "ID", required: true)
+            categoryId(:integer, "Category ID")
+            docKey(:string, "Key of the document")
+            title(:string, "Title")
+            description(:string, "Description")
+            releaseDate(:string, "Release date", format: "date")
+            filename(:string, "File name")
+            mediaType(:string, "Media type")
+          end
+        end,
+      PixelDocumentMap:
+        swagger_schema do
+          properties do
+            documentMap(
+              %PhoenixSwagger.Schema{description: "The released documents, as given to Pixel"},
+              "",
+              required: true
+            )
+          end
+        end,
+      PixelUpload:
+        swagger_schema do
+          properties do
+            entries(:array, "One entry per file, with its suggested metadata or its error",
+              required: true,
+              items: %{type: :object}
+            )
+          end
+        end
+    }
   end
 end

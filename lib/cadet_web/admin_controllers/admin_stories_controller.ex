@@ -111,7 +111,7 @@ defmodule CadetWeb.AdminStoriesController do
         :body,
         Schema.new do
           properties do
-            story(Schema.ref(:Story), "The story", required: true)
+            story(:object, "The fields of the story to change", required: true)
           end
         end,
         "Request body",

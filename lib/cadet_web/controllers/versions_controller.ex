@@ -145,6 +145,33 @@ defmodule CadetWeb.VersionsController do
 
   def swagger_definitions do
     %{
+      VersionOverview:
+        swagger_schema do
+          properties do
+            id(:integer, "Version ID", required: true)
+            name(:string, "Name of the version")
+            inserted_at(:string, "Created at", format: "date-time")
+            updated_at(:string, "Updated at", format: "date-time")
+          end
+        end,
+      VersionContent:
+        swagger_schema do
+          properties do
+            id(:integer, "Version ID", required: true)
+            name(:string, "Name of the version")
+            inserted_at(:string, "Created at", format: "date-time")
+            updated_at(:string, "Updated at", format: "date-time")
+            answer_id(:integer, "Answer ID", required: true)
+
+            content(
+              %PhoenixSwagger.Schema{
+                description: "The saved answer, depending on the question type"
+              },
+              "",
+              required: true
+            )
+          end
+        end,
       Version:
         swagger_schema do
           properties do
@@ -185,7 +212,7 @@ defmodule CadetWeb.VersionsController do
       questionId(:path, :integer, "question id", required: true)
     end
 
-    response(200, "OK")
+    response(200, "OK", Schema.array(:VersionOverview))
     response(400, "Invalid parameters")
     response(404, "Question not found")
   end
@@ -205,7 +232,7 @@ defmodule CadetWeb.VersionsController do
       versionId(:path, :integer, "version id", required: true)
     end
 
-    response(200, "OK")
+    response(200, "OK", Schema.ref(:VersionContent))
     response(400, "Invalid parameters")
     response(404, "Question not found")
   end

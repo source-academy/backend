@@ -223,7 +223,7 @@ defmodule CadetWeb.AdminAssessmentsController do
       courseRegId(:path, :integer, "Course Reg ID", required: true)
     end
 
-    response(200, "OK", Schema.array(:AssessmentsList))
+    response(200, "OK", Schema.ref(:AssessmentsList))
     response(401, "Unauthorised")
     response(403, "Forbidden")
   end
@@ -352,10 +352,14 @@ defmodule CadetWeb.AdminAssessmentsController do
       AdminUpdateAssessmentPayload:
         swagger_schema do
           properties do
-            closeAt(:string, "Open date", required: false)
-            openAt(:string, "Close date", required: false)
+            closeAt(:string, "Close date", required: false)
+            openAt(:string, "Open date", required: false)
             isPublished(:boolean, "Whether the assessment is published", required: false)
             maxTeamSize(:number, "Max team size of the assessment", required: false)
+            hasTokenCounter(:boolean, "Has a token counter", required: false)
+            hasVotingFeatures(:boolean, "Has voting features", required: false)
+            isAutosaveEnabled(:boolean, "Autosave is enabled", required: false)
+            assignEntriesForVoting(:boolean, "Assign entries for voting again", required: false)
           end
         end
     }

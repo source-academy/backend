@@ -197,7 +197,7 @@ defmodule CadetWeb.AdminCoursesController do
       course_id(:path, :integer, "Course ID", required: true)
     end
 
-    response(200, "OK")
+    response(200, "OK", Schema.array(:AssessmentConfiguration))
     response(401, "Unauthorised")
     response(403, "Forbidden")
   end

@@ -206,7 +206,17 @@ defmodule CadetWeb.UserController do
 
     parameters do
       course_id(:path, :integer, "Course ID", required: true)
-      gameStates(:body, Schema.ref(:UserGameStates), "new game states", required: true)
+
+      body(
+        :body,
+        Schema.new do
+          properties do
+            gameStates(Schema.ref(:UserGameStates), "new game states", required: true)
+          end
+        end,
+        "Request body",
+        required: true
+      )
     end
 
     response(200, "OK")
@@ -305,6 +315,11 @@ defmodule CadetWeb.UserController do
               Schema.ref(:CourseConfiguration),
               "course configuration of the latest viewed course"
             )
+
+            assessmentConfigurations(
+              Schema.array(:AssessmentConfiguration),
+              "assessment configurations of the latest viewed course"
+            )
           end
         end,
       UserInfo:
@@ -361,6 +376,22 @@ defmodule CadetWeb.UserController do
               :boolean,
               "Whether the user as agreed to participate in the collection of anonymized data for research purposes."
             )
+          end
+        end,
+      AssessmentConfiguration:
+        swagger_schema do
+          properties do
+            assessmentConfigId(:integer, "ID", required: true)
+            type(:string, "Name of the type", required: true)
+            displayInDashboard(:boolean, "Shown in the grading summary")
+            isMinigame(:boolean, "Is a minigame")
+            isManuallyGraded(:boolean, "Is graded by staff")
+            hasVotingFeatures(:boolean, "Has voting features")
+            hasTokenCounter(:boolean, "Has a token counter")
+            earlySubmissionXp(:integer, "XP bonus for early submission")
+            hoursBeforeEarlyXpDecay(:integer, "Hours before the bonus decays")
+            isGradingAutoPublished(:boolean, "Grading is published automatically")
+            isAutosaveEnabled(:boolean, "Autosave is enabled")
           end
         end,
       CourseConfiguration:
