@@ -14,7 +14,8 @@ defmodule Cadet.Courses do
   alias Cadet.Courses.{
     AssessmentConfig,
     Course,
-    Group
+    Group,
+    LanguageConfig
   }
 
   alias Cadet.Assessments
@@ -27,6 +28,8 @@ defmodule Cadet.Courses do
   """
   @dialyzer {:nowarn_function, create_course_config: 2}
   def create_course_config(params, user) do
+    params = Map.put_new(params, :language_config, LanguageConfig.empty())
+
     Logger.info("Creating new course configuration for user #{user.id}")
 
     result =

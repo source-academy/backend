@@ -48,7 +48,6 @@ defmodule CadetWeb.CoursesControllerTest do
       assert CourseRegistration |> where(user_id: ^user.id) |> Repo.all() |> length() == 1
 
       params = %{
-        "course_name" => "CS1101S Programming Methodology (AY20/21 Sem 1)",
         "course_short_name" => "CS1101S",
         "viewable" => "true",
         "enable_achievements" => "true",
@@ -200,6 +199,34 @@ defmodule CadetWeb.CoursesControllerTest do
     end
 
     @tag authenticate: :admin
+    test "succeeds without a language, offering none", %{conn: conn} do
+      user = conn.assigns.current_user
+
+      params = %{
+        "course_name" => "Software Engineering",
+        "viewable" => "true",
+        "enable_game" => "true",
+        "enable_achievements" => "true",
+        "enable_overall_leaderboard" => "true",
+        "enable_contest_leaderboard" => "true",
+        "top_leaderboard_display" => "100",
+        "top_contest_leaderboard_display" => "10",
+        "enable_stories" => "false"
+      }
+
+      conn |> post("/v2/config/create", params) |> response(200)
+
+      course =
+        Cadet.Courses.Course
+        |> Cadet.Repo.get_by!(course_name: "Software Engineering")
+
+      assert course.language_config == Cadet.Courses.LanguageConfig.empty()
+      assert course.source_chapter == 1
+      assert course.source_variant == "default"
+      assert Cadet.Repo.get!(Cadet.Accounts.User, user.id).latest_viewed_course_id == course.id
+    end
+
+    @tag authenticate: :admin
     test "succeeds without a variant, as the frontend form sends it", %{conn: conn} do
       params = %{
         "course_name" => "No variant",
@@ -219,7 +246,9 @@ defmodule CadetWeb.CoursesControllerTest do
       resp = post(conn, build_url_create(), params)
 
       assert response(resp, 200) == "OK"
-      assert Repo.get_by!(Course, course_name: "No variant").source_variant == "default"
+      course = Repo.get_by!(Course, course_name: "No variant")
+      assert course.source_variant == "default"
+      assert course.language_config == Cadet.Courses.LanguageConfig.empty()
     end
 
     @tag authenticate: :admin

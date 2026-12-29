@@ -160,21 +160,16 @@ defmodule CadetWeb.AdminCoursesControllerTest do
   describe "PUT /v2/courses/{course_id}/admin/config with a language configuration" do
     @language_config %{
       "version" => 1,
-      "groups" => [
+      "languages" => [
         %{
-          "id" => "g_1",
-          "name" => "Python",
-          "languages" => [
-            %{
-              "id" => "python4Typed",
-              "name" => "Python §4 Typed",
-              "textbook" => false,
-              "evaluators" => [%{"id" => "python4TypedPy2js", "name" => "Default"}],
-              "tools" => []
-            }
-          ]
+          "id" => "python4Typed",
+          "name" => "Python §4 Typed",
+          "textbook" => false,
+          "evaluators" => [%{"id" => "python4TypedPy2js", "name" => "Default"}],
+          "tools" => []
         }
-      ]
+      ],
+      "groups" => [%{"id" => "g_1", "name" => "Typed", "languages" => ["python4Typed"]}]
     }
 
     @tag authenticate: :admin

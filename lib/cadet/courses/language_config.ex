@@ -1,28 +1,24 @@
 defmodule Cadet.Courses.LanguageConfig do
   @moduledoc """
-  Structural validation of a course's language configuration: the language groups a course
-  offers, and the evaluators, textbook and tools of each language.
+  Structural validation of a course's language configuration: the languages a course offers,
+  each with its evaluators, textbook and tools, and the groups that arrange them in the menu.
+  A language may be in several groups.
 
-  The ids refer to entries of the language directory, which the frontend reads and the backend
-  does not, so only their format is checked here.
+  The ids of languages, evaluators and plugins refer to entries of the language directory,
+  which the frontend reads and the backend does not, so only their format is checked here.
 
       %{
         "version" => 1,
-        "groups" => [
+        "languages" => [
           %{
-            "id" => "g_k3x9",
-            "name" => "Python",
-            "languages" => [
-              %{
-                "id" => "python4",
-                "name" => "Python §4",
-                "textbook" => true,
-                "evaluators" => [%{"id" => "python4Py2js", "name" => "Default"}],
-                "tools" => [%{"plugin" => "cse-machine", "name" => "CSE Machine"}]
-              }
-            ]
+            "id" => "python4",
+            "name" => "Python §4",
+            "textbook" => true,
+            "evaluators" => [%{"id" => "python4Py2js", "name" => "Default"}],
+            "tools" => [%{"plugin" => "cse-machine", "name" => "CSE Machine"}]
           }
-        ]
+        ],
+        "groups" => [%{"id" => "g_k3x9", "name" => "Python", "languages" => ["python4"]}]
       }
   """
 
@@ -38,18 +34,25 @@ defmodule Cadet.Courses.LanguageConfig do
   @id_format ~r/\A[A-Za-z0-9_-]+\z/
 
   @doc """
+  The configuration of a course that offers no language, which every new course starts with.
+  """
+  @spec empty() :: map()
+  def empty, do: %{"version" => @version, "languages" => [], "groups" => []}
+
+  @doc """
   Returns `:ok`, or `{:error, reason}` naming the first rule that `config` breaks.
   """
   @spec validate(map()) :: :ok | {:error, String.t()}
   def validate(config) do
-    with :ok <- check_keys(config, ~w(version groups), "the configuration"),
+    with :ok <- check_keys(config, ~w(version languages groups), "the configuration"),
          :ok <- check(config["version"] == @version, "version must be #{@version}"),
-         :ok <- check_list(config["groups"], 1..@max_groups, "groups"),
+         :ok <- check_list(config["languages"], 0..@max_languages, "languages"),
+         :ok <- check_each(config["languages"], &validate_language/1),
+         :ok <- check_unique(config["languages"], "id", "language ids"),
+         :ok <- check_list(config["groups"], 0..@max_groups, "groups"),
          :ok <- check_each(config["groups"], &validate_group/1),
          :ok <- check_unique(config["groups"], "id", "group ids"),
-         languages = Enum.flat_map(config["groups"], & &1["languages"]),
-         :ok <- check(length(languages) <= @max_languages, "too many languages"),
-         :ok <- check_unique(languages, "id", "language ids") do
+         :ok <- check_membership(config["languages"], config["groups"]) do
       check(byte_size(Jason.encode!(config)) <= @max_bytes, "the configuration is too large")
     end
   end
@@ -58,8 +61,22 @@ defmodule Cadet.Courses.LanguageConfig do
     with :ok <- check_keys(group, ~w(id name languages), "a group"),
          :ok <- check_id(group["id"]),
          :ok <- check_name(group["name"]),
-         :ok <- check_list(group["languages"], 1..@max_languages, "languages") do
-      check_each(group["languages"], &validate_language/1)
+         :ok <- check_list(group["languages"], 1..@max_languages, "the languages of a group"),
+         :ok <- check_each(group["languages"], &check_id/1) do
+      check(
+        group["languages"] == Enum.uniq(group["languages"]),
+        "a language may be in a group only once"
+      )
+    end
+  end
+
+  defp check_membership(languages, groups) do
+    offered = MapSet.new(languages, & &1["id"])
+    grouped = groups |> Enum.flat_map(& &1["languages"]) |> MapSet.new()
+
+    with :ok <-
+           check(MapSet.subset?(grouped, offered), "groups may only list offered languages") do
+      check(MapSet.subset?(offered, grouped), "every language must be in a group")
     end
   end
 
