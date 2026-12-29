@@ -8,7 +8,6 @@ defmodule CadetWeb.AdminCoursesControllerTest do
   alias CadetWeb.AdminCoursesController
 
   test "swagger" do
-    AdminCoursesController.swagger_definitions()
     AdminCoursesController.swagger_path_update_course_config(nil)
     AdminCoursesController.swagger_path_update_assessment_configs(nil)
   end

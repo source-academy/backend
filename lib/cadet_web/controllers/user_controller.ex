@@ -183,27 +183,47 @@ defmodule CadetWeb.UserController do
     consumes("application/json")
 
     parameters do
-      course_id(:body, :integer, "new latest viewed course", required: true)
+      body(
+        :body,
+        Schema.new do
+          properties do
+            courseId(:integer, "The new latest viewed course", required: true)
+          end
+        end,
+        "Request body",
+        required: true
+      )
     end
 
     response(200, "OK")
   end
 
   swagger_path :update_game_states do
-    put("/courses/:course_id/user/game_states")
+    put("/courses/{course_id}/user/game_states")
     summary("Update user's game states")
     security([%{JWT: []}])
     consumes("application/json")
 
     parameters do
-      gameStates(:body, Schema.ref(:UserGameStates), "new game states", required: true)
+      course_id(:path, :integer, "Course ID", required: true)
+
+      body(
+        :body,
+        Schema.new do
+          properties do
+            gameStates(Schema.ref(:UserGameStates), "new game states", required: true)
+          end
+        end,
+        "Request body",
+        required: true
+      )
     end
 
     response(200, "OK")
   end
 
   swagger_path :update_research_agreement do
-    put("/courses/:course_id/user/research_agreement")
+    put("/courses/{course_id}/user/research_agreement")
     summary("Update the user's agreement to the anonymized collection of programs for research")
     security([%{JWT: []}])
     consumes("application/json")
@@ -211,10 +231,16 @@ defmodule CadetWeb.UserController do
     parameters do
       course_id(:path, :integer, "course ID", required: true)
 
-      agreedToResearch(
+      body(
         :body,
-        :boolean,
-        "whether the user has agreed to participate in the research",
+        Schema.new do
+          properties do
+            agreedToResearch(:boolean, "Whether the user agrees to take part in the research",
+              required: true
+            )
+          end
+        end,
+        "Request body",
         required: true
       )
     end
@@ -224,7 +250,7 @@ defmodule CadetWeb.UserController do
   end
 
   swagger_path :combined_total_xp do
-    get("/courses/:course_id/user/total_xp")
+    get("/courses/{course_id}/user/total_xp")
 
     summary("Get the user's total XP from achievements and assessments")
 
@@ -258,6 +284,12 @@ defmodule CadetWeb.UserController do
               Schema.ref(:CourseConfiguration),
               "course configuration of the latest viewed course"
             )
+
+            assessmentConfigurations(
+              Schema.array(:AssessmentConfiguration),
+              "assessment configurations of the latest viewed course",
+              "x-nullable": true
+            )
           end
         end,
       TotalXPInfo:
@@ -284,6 +316,12 @@ defmodule CadetWeb.UserController do
               Schema.ref(:CourseConfiguration),
               "course configuration of the latest viewed course"
             )
+
+            assessmentConfigurations(
+              Schema.array(:AssessmentConfiguration),
+              "assessment configurations of the latest viewed course",
+              "x-nullable": true
+            )
           end
         end,
       UserInfo:
@@ -294,6 +332,7 @@ defmodule CadetWeb.UserController do
           properties do
             userId(:integer, "User's ID", required: true)
             name(:string, "Full name of the user", required: true)
+            courses(:array, "The courses of the user", items: %{type: :object})
           end
         end,
       CourseRegistration:
@@ -327,15 +366,34 @@ defmodule CadetWeb.UserController do
               "Amount of xp. Only provided for 'Student'. " <> "Value will be 0 for non-students."
             )
 
-            game_states(
+            courseRegId(:integer, "Course registration ID")
+            courseId(:integer, "Course ID")
+
+            gameStates(
               Schema.ref(:UserGameStates),
               "States for user's game, including users' game progress, settings and collectibles.\n"
             )
 
-            agreed_to_research(
+            agreedToResearch(
               :boolean,
               "Whether the user as agreed to participate in the collection of anonymized data for research purposes."
             )
+          end
+        end,
+      AssessmentConfiguration:
+        swagger_schema do
+          properties do
+            assessmentConfigId(:integer, "ID", required: true)
+            type(:string, "Name of the type", required: true)
+            displayInDashboard(:boolean, "Shown in the grading summary")
+            isMinigame(:boolean, "Is a minigame")
+            isManuallyGraded(:boolean, "Is graded by staff")
+            hasVotingFeatures(:boolean, "Has voting features")
+            hasTokenCounter(:boolean, "Has a token counter")
+            earlySubmissionXp(:integer, "XP bonus for early submission")
+            hoursBeforeEarlyXpDecay(:integer, "Hours before the bonus decays")
+            isGradingAutoPublished(:boolean, "Grading is published automatically")
+            isAutosaveEnabled(:boolean, "Autosave is enabled")
           end
         end,
       CourseConfiguration:
@@ -343,44 +401,32 @@ defmodule CadetWeb.UserController do
           title("Course Configuration")
 
           properties do
-            course_name(:string, "Course name", required: true)
-            course_short_name(:string, "Course module code", required: true)
+            courseName(:string, "Course name", required: true)
+            courseShortName(:string, "Course module code", required: true)
             viewable(:boolean, "Course viewability", required: true)
-            enable_game(:boolean, "Enable game", required: true)
-            enable_achievements(:boolean, "Enable achievements", required: true)
-            enable_overall_leaderboard(:boolean, "Enable overall leaderboard", required: true)
-            enable_contest_leaderboard(:boolean, "Enable contest leadeboard", required: true)
-            top_leaderboard_display(:integer, "Top leaderboard display", required: true)
+            enableGame(:boolean, "Enable game", required: true)
+            enableAchievements(:boolean, "Enable achievements", required: true)
+            enableOverallLeaderboard(:boolean, "Enable overall leaderboard", required: true)
+            enableContestLeaderboard(:boolean, "Enable contest leaderboard", required: true)
+            topLeaderboardDisplay(:integer, "Top leaderboard display", required: true)
 
-            top_contest_leaderboard_display(:integer, "Top contest leaderboard display",
+            topContestLeaderboardDisplay(:integer, "Top contest leaderboard display",
               required: true
             )
 
-            enable_stories(:boolean, "Enable stories", required: true)
-            source_chapter(:integer, "Source Chapter number from 1 to 20", required: true)
-            source_variant(Schema.ref(:SourceVariant), "Source Variant name", required: true)
-            module_help_text(:string, "Module help text", required: true)
-            assessment_types(:list, "Assessment Types", required: true)
-            assets_prefix(:string, "Assets prefix, used by the game")
-          end
+            enableStories(:boolean, "Enable stories", required: true)
+            sourceChapter(:integer, "Default chapter", required: true)
+            sourceVariant(Schema.ref(:SourceVariant), "Default variant", required: true)
+            moduleHelpText(:string, "Module help text")
 
-          example(%{
-            course_name: "Programming Methodology",
-            course_short_name: "CS1101S",
-            viewable: true,
-            enable_game: true,
-            enable_achievements: true,
-            enable_overall_leaderboard: true,
-            enable_contest_leaderboard: true,
-            top_leaderboard_display: 100,
-            top_contest_leaderboard_display: 10,
-            enable_stories: false,
-            source_chapter: 1,
-            source_variant: "default",
-            module_help_text: "Help text",
-            assessment_types: ["Missions", "Quests", "Paths", "Contests", "Others"],
-            assets_prefix: "courses-prod/1/"
-          })
+            languageConfig(
+              :object,
+              "Languages and menu groups of the course; null offers everything",
+              "x-nullable": true
+            )
+
+            assetsPrefix(:string, "Assets prefix, used by the game")
+          end
         end,
       SourceVariant:
         swagger_schema do

@@ -324,7 +324,17 @@ defmodule CadetWeb.AICodeAnalysisController do
     parameters do
       course_id(:path, :integer, "course id", required: true)
       answer_id(:path, :integer, "answer id", required: true)
-      comment(:body, :string, "The final comment to save", required: true)
+
+      body(
+        :body,
+        Schema.new do
+          properties do
+            comment(:string, "The final comment to save", required: true)
+          end
+        end,
+        "Request body",
+        required: true
+      )
     end
 
     response(200, "OK", Schema.ref(:SaveFinalComment))
@@ -338,7 +348,7 @@ defmodule CadetWeb.AICodeAnalysisController do
       GenerateAIComments:
         swagger_schema do
           properties do
-            comments(:string, "AI-generated comments on the submission answers")
+            comments(schema_array(:string), "AI-generated comments on the submission answers")
           end
         end,
       SaveFinalComment:

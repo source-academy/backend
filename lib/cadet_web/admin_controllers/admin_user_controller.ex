@@ -197,7 +197,12 @@ defmodule CadetWeb.AdminUserController do
 
     security([%{JWT: []}])
     produces("application/json")
-    response(200, "OK", Schema.ref(:AdminUserInfo))
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+    end
+
+    response(200, "OK", Schema.array(:AdminUserInfo))
     response(401, "Unauthorised")
   end
 
@@ -227,9 +232,19 @@ defmodule CadetWeb.AdminUserController do
 
     parameters do
       course_id(:path, :integer, "Course ID", required: true)
-      users(:body, Schema.array(:UsernameAndRole), "Array of usernames and roles", required: true)
 
-      provider(:body, :string, "The authentication provider linked to these usernames",
+      body(
+        :body,
+        Schema.new do
+          properties do
+            users(Schema.array(:UsernameAndRole), "Array of usernames and roles", required: true)
+
+            provider(:string, "The authentication provider linked to these usernames",
+              required: true
+            )
+          end
+        end,
+        "Request body",
         required: true
       )
     end
@@ -248,12 +263,16 @@ defmodule CadetWeb.AdminUserController do
 
     parameters do
       course_id(:path, :integer, "Course ID", required: true)
-      role(:body, :role, "The new role", required: true)
+      course_reg_id(:path, :integer, "Course registration ID", required: true)
 
-      courseRegId(
+      body(
         :body,
-        :integer,
-        "The course registration of the user whose role is to be updated",
+        Schema.new do
+          properties do
+            role(:string, "The new role", required: true, enum: [:student, :staff, :admin])
+          end
+        end,
+        "Request body",
         required: true
       )
     end
@@ -272,17 +291,12 @@ defmodule CadetWeb.AdminUserController do
     delete("/courses/{course_id}/admin/users/{course_reg_id}")
 
     summary("Deletes a user from a course")
-    consumes("application/json")
+    security([%{JWT: []}])
 
     parameters do
       course_id(:path, :integer, "Course ID", required: true)
 
-      courseRegId(
-        :body,
-        :integer,
-        "The course registration of the user whose role is to be updated",
-        required: true
-      )
+      course_reg_id(:path, :integer, "Course registration ID", required: true)
     end
 
     response(200, "OK")
@@ -295,6 +309,24 @@ defmodule CadetWeb.AdminUserController do
     response(403, "Forbidden. User is in different course, or you are not an admin")
   end
 
+  swagger_path :get_students do
+    get("/courses/{course_id}/admin/users/teamformation")
+
+    summary("Get the students of the course, for forming teams")
+
+    security([%{JWT: []}])
+
+    produces("application/json")
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+    end
+
+    response(200, "OK")
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
+  end
+
   def swagger_definitions do
     %{
       AdminUserInfo:
@@ -303,18 +335,13 @@ defmodule CadetWeb.AdminUserController do
           description("Basic information about the user in this course")
 
           properties do
-            userId(:integer, "User's ID")
+            courseRegId(:integer, "Course registration ID")
+            course_id(:integer, "Course ID")
             name(:string, "Full name of the user")
-
-            role(
-              :string,
-              "Role of the user in this course. Can be 'student', 'staff', or 'admin'"
-            )
-
-            group(
-              :string,
-              "Group the user belongs to in this course. May be null if the user does not belong to any group"
-            )
+            provider(:string, "Authentication provider")
+            username(:string, "Login name")
+            role(:string, "Role in this course: student, staff or admin")
+            group(:string, "Group in this course; may be null")
           end
         end,
       UsernameAndRole:
@@ -324,7 +351,8 @@ defmodule CadetWeb.AdminUserController do
 
           properties do
             username(:string, "The user's username")
-            role(:role, "The user's role. Can be 'student', 'staff', or 'admin'")
+            role(:string, "The user's role. Can be 'student', 'staff', or 'admin'")
+            group(:string, "The user's group")
           end
         end
     }

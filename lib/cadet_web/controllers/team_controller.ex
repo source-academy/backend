@@ -57,14 +57,15 @@ defmodule CadetWeb.TeamController do
   end
 
   swagger_path :index do
-    get("/admin/teams")
+    get("/courses/{course_id}/team/{assessmentid}")
 
-    summary("Fetches team formation overview based on assessment ID")
+    summary("Fetches the team of the user for an assessment")
 
     security([%{JWT: []}])
 
     parameters do
-      assessmentid(:query, :string, "Assessment ID", required: true)
+      course_id(:path, :integer, "Course ID", required: true)
+      assessmentid(:path, :integer, "Assessment ID", required: true)
     end
 
     response(200, "OK", Schema.ref(:TeamFormationOverview))

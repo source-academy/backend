@@ -107,13 +107,17 @@ defmodule CadetWeb.AdminTeamsController do
   end
 
   swagger_path :index do
-    get("/admin/teams")
+    get("/courses/{course_id}/admin/teams")
 
     summary("Fetches every team in the course")
 
     security([%{JWT: []}])
 
-    response(200, "OK", :Teams)
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+    end
+
+    response(200, "OK", Schema.array(:TeamFormationOverview))
     response(400, "Bad Request")
     response(403, "Forbidden")
   end
@@ -128,7 +132,8 @@ defmodule CadetWeb.AdminTeamsController do
     consumes("application/json")
 
     parameters do
-      team_params(:body, :AdminCreateTeamPayload, "Team parameters", required: true)
+      course_id(:path, :integer, "Course ID", required: true)
+      body(:body, Schema.ref(:AdminCreateTeamPayload), "Teams to create", required: true)
     end
 
     response(201, "Created")
@@ -139,7 +144,7 @@ defmodule CadetWeb.AdminTeamsController do
   end
 
   swagger_path :update do
-    post("/courses/{course_id}/admin/teams/{teamId}")
+    put("/courses/{course_id}/admin/teams/{teamId}")
 
     summary("Updates an existing team")
 
@@ -148,9 +153,10 @@ defmodule CadetWeb.AdminTeamsController do
     consumes("application/json")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       teamId(:path, :integer, "Team ID", required: true)
 
-      team(:body, Schema.ref(:AdminUpdateTeamPayload), "Updated team details", required: true)
+      body(:body, Schema.ref(:AdminUpdateTeamPayload), "Updated team details", required: true)
     end
 
     response(200, "OK")
@@ -168,6 +174,7 @@ defmodule CadetWeb.AdminTeamsController do
     security([%{JWT: []}])
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       teamId(:path, :integer, "Team ID", required: true)
     end
 
@@ -183,51 +190,32 @@ defmodule CadetWeb.AdminTeamsController do
       AdminCreateTeamPayload:
         swagger_schema do
           properties do
-            assessmentId(:integer, "Assessment ID")
-            studentIds(:array, "Student IDs", items: %{type: :integer})
-          end
+            team(
+              Schema.new do
+                properties do
+                  assessment_id(:integer, "Assessment ID", required: true)
 
-          required([:assessmentId, :studentIds])
+                  student_ids(:array, "The teams, each a list of objects with a userId",
+                    required: true,
+                    items: %{type: :array, items: %{type: :object}}
+                  )
+                end
+              end,
+              "The teams to create",
+              required: true
+            )
+          end
         end,
       AdminUpdateTeamPayload:
         swagger_schema do
           properties do
-            teamId(:integer, "Team ID")
-            assessmentId(:integer, "Assessment ID")
-            studentIds(:integer, "Student IDs", items: %{type: :integer})
-          end
+            assessmentId(:integer, "Assessment ID", required: true)
 
-          required([:teamId, :assessmentId, :studentIds])
-        end,
-      Teams:
-        swagger_schema do
-          type(:array)
-          items(Schema.ref(:Team))
-        end,
-      Team:
-        swagger_schema do
-          properties do
-            id(:integer, "Team Id")
-            assessment(Schema.ref(:Assessment))
-            team_members(Schema.ref(:TeamMembers))
+            student_ids(:array, "The teams, each a list of objects with a userId",
+              required: true,
+              items: %{type: :array, items: %{type: :object}}
+            )
           end
-
-          required([:id, :assessment, :team_members])
-        end,
-      TeamMembers:
-        swagger_schema do
-          type(:array)
-          items(Schema.ref(:TeamMember))
-        end,
-      TeamMember:
-        swagger_schema do
-          properties do
-            id(:integer, "Team Member Id")
-            student(Schema.ref(:CourseRegistration))
-            team(Schema.ref(:Team))
-          end
-
-          required([:id, :student, :team])
         end
     }
   end

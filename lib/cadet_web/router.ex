@@ -265,12 +265,6 @@ defmodule CadetWeb.Router do
       :save_final_comment
     )
 
-    post(
-      "/save-chosen-comments/:submissionid/:questionid",
-      AICodeAnalysisController,
-      :save_chosen_comments
-    )
-
     get("/users", AdminUserController, :index)
     get("/users/teamformation", AdminUserController, :get_students)
     put("/users", AdminUserController, :upsert_users_and_groups)
@@ -306,7 +300,6 @@ defmodule CadetWeb.Router do
     post("/teams", AdminTeamsController, :create)
     delete("/teams/:teamid", AdminTeamsController, :delete)
     put("/teams/:teamid", AdminTeamsController, :update)
-    post("/teams/upload", AdminTeamsController, :bulk_upload)
   end
 
   # Other scopes may use custom stacks.
