@@ -15,6 +15,39 @@ defmodule CadetWeb.AdminCoursesControllerTest do
 
   describe "PUT /v2/courses/{course_id}/admin/config" do
     @tag authenticate: :admin
+    test "unofficial courses reject boolean and string exam-mode requests", %{conn: conn} do
+      course_id = conn.assigns.course_id
+
+      original =
+        Course
+        |> Repo.get!(course_id)
+        |> Ecto.Changeset.change(is_official_course: false)
+        |> Repo.update!()
+
+      for enabled <- [true, "true"] do
+        conn
+        |> put(build_url_course_config(course_id), %{"enableExamMode" => enabled})
+        |> response(400)
+
+        assert Repo.get!(Course, course_id) == original
+      end
+    end
+
+    @tag authenticate: :admin
+    test "invalid resume code replacements return 400 without changing the course", %{conn: conn} do
+      course_id = conn.assigns.course_id
+      original = Repo.get!(Course, course_id)
+
+      for code <- [nil, 1234, true, [], %{}, "", "   ", "a", "ab", "abc", "😀😀"] do
+        conn
+        |> put(build_url_course_config(course_id), %{"resumeCode" => code})
+        |> response(400)
+
+        assert Repo.get!(Course, course_id) == original
+      end
+    end
+
+    @tag authenticate: :admin
     test "succeeds 1", %{conn: conn} do
       course_id = conn.assigns[:course_id]
       old_course = to_map(Repo.get(Course, course_id))
@@ -81,6 +114,7 @@ defmodule CadetWeb.AdminCoursesControllerTest do
         "enableGame" => false,
         "enableStories" => false,
         "enableAchievements" => false,
+        "resumeCode" => "spanning_tree",
         "moduleHelpText" => "help"
       }
 
@@ -147,6 +181,30 @@ defmodule CadetWeb.AdminCoursesControllerTest do
         put(conn, build_url_course_config(course_id), %{
           "sourceChapter" => 4,
           "sourceVariant" => "wasm"
+        })
+
+      assert response(conn, 400) == "Invalid parameter(s)"
+    end
+
+    @tag authenticate: :admin
+    test "rejects requests with invalid resume code", %{conn: conn} do
+      course_id = conn.assigns[:course_id]
+
+      conn =
+        put(conn, build_url_course_config(course_id), %{
+          "resumeCode" => ""
+        })
+
+      assert response(conn, 400) == "Invalid parameter(s)"
+    end
+
+    @tag authenticate: :admin
+    test "rejects requests with invalid resume code 2", %{conn: conn} do
+      course_id = conn.assigns[:course_id]
+
+      conn =
+        put(conn, build_url_course_config(course_id), %{
+          "resumeCode" => "           "
         })
 
       assert response(conn, 400) == "Invalid parameter(s)"

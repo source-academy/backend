@@ -4,7 +4,7 @@ defmodule CadetWeb.CoursesController do
   use PhoenixSwagger
   require Logger
 
-  alias Cadet.Courses
+  alias Cadet.{Accounts, Courses}
   alias Cadet.Accounts.CourseRegistrations
 
   def index(conn, %{"course_id" => course_id}) when is_ecto_id(course_id) do
@@ -17,7 +17,11 @@ defmodule CadetWeb.CoursesController do
           "Successfully retrieved course configuration for user #{user.id} and course #{course_id}."
         )
 
-        render(conn, "config.json", config: config)
+        if conn.assigns.course_reg.role == :admin do
+          render(conn, "config_admin.json", config: config)
+        else
+          render(conn, "config.json", config: config)
+        end
 
       # coveralls-ignore-start
       # no course error will not happen here
@@ -89,6 +93,18 @@ defmodule CadetWeb.CoursesController do
     end
   end
 
+  def try_unpause_user(conn, %{"course_id" => course_id}) when is_ecto_id(course_id) do
+    user = conn.assigns.current_user
+    resume_code = Map.get(conn.body_params, "resume_code", nil)
+    user_agent = conn |> get_req_header("user-agent") |> List.first()
+
+    case Accounts.resume_user(user, course_id, resume_code, user_agent) do
+      {:ok, _user} -> conn |> send_resp(:ok, "")
+      {:error, {status_code, message}} -> conn |> send_resp(status_code, message)
+      {:error, _changeset} -> conn |> send_resp(:internal_server_error, "")
+    end
+  end
+
   swagger_path :create do
     post("/config/create")
 
@@ -112,6 +128,7 @@ defmodule CadetWeb.CoursesController do
       )
 
       enable_stories(:body, :boolean, "Enable stories", required: true)
+      enable_exam_mode(:body, :boolean, "Enable exam mode", required: true)
       enable_llm_grading(:body, :boolean, "Enable LLM grading", required: false)
       enable_pixelbot(:body, :boolean, "Enable the Pixel chatbot", required: false)
       llm_api_key(:body, :string, "OpenAI API key for this course", required: false)
@@ -176,6 +193,7 @@ defmodule CadetWeb.CoursesController do
             )
 
             enable_stories(:boolean, "Enable stories", required: true)
+            enable_exam_mode(:boolean, "Enable exam mode", required: true)
             enable_llm_grading(:boolean, "Enable LLM grading", required: false)
             enable_pixelbot(:boolean, "Enable the Pixel chatbot", required: false)
             llm_api_key(:string, "OpenAI API key for this course", required: false)

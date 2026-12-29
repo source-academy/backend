@@ -35,6 +35,7 @@ config :cadet, CadetWeb.Endpoint,
 
 # Set Phoenix JSON library
 config :phoenix, :json_library, Jason
+config :phoenix, :filter_parameters, ["password", "resume_code", "resumeCode"]
 config :phoenix_swagger, json_library: Jason
 
 # Configures Elixir's Logger

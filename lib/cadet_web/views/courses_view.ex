@@ -15,6 +15,8 @@ defmodule CadetWeb.CoursesView do
           topLeaderboardDisplay: :top_leaderboard_display,
           topContestLeaderboardDisplay: :top_contest_leaderboard_display,
           enableStories: :enable_stories,
+          enableExamMode: :enable_exam_mode,
+          isOfficialCourse: :is_official_course,
           enableLlmGrading: :enable_llm_grading,
           enablePixelbot: :enable_pixelbot,
           llmModel: :llm_model,
@@ -30,5 +32,10 @@ defmodule CadetWeb.CoursesView do
           assetsPrefix: :assets_prefix
         })
     }
+  end
+
+  def render("config_admin.json", %{config: config}) do
+    %{config: course_config} = render("config.json", %{config: config})
+    %{config: Map.put(course_config, :resumeCode, config.resume_code)}
   end
 end

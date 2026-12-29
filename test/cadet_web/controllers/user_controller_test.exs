@@ -20,6 +20,49 @@ defmodule CadetWeb.UserControllerTest do
   end
 
   describe "GET v2/user" do
+    @tag authenticate: :student
+    test "both user endpoints select the same course when exams overlap", %{conn: conn} do
+      user = conn.assigns.current_user
+
+      for code <- ["CS2000", "CS1000"] do
+        course = insert(:course, course_short_name: code, enable_exam_mode: true)
+        insert(:course_registration, user: user, course: course, role: :student)
+      end
+
+      response = conn |> get("/v2/user") |> json_response(200)
+      latest = conn |> get("/v2/user/latest_viewed_course") |> json_response(200)
+
+      assert response["courseConfiguration"]["courseShortName"] == "CS1000"
+      assert latest["courseConfiguration"]["courseShortName"] == "CS1000"
+      assert [%{"courseId" => course_id}] = response["user"]["courses"]
+      assert course_id == response["courseRegistration"]["courseId"]
+      assert course_id == latest["courseRegistration"]["courseId"]
+    end
+
+    for role <- [:student, :staff, :admin] do
+      @tag authenticate: role
+      test "exam course selection respects the #{role} role", %{conn: conn} do
+        user = conn.assigns.current_user
+        exam_course = insert(:course, enable_exam_mode: true, is_official_course: true)
+        role = conn.assigns.test_cr.role
+        insert(:course_registration, user: user, course: exam_course, role: role)
+
+        response = conn |> get("/v2/user") |> json_response(200)
+        latest = conn |> get("/v2/user/latest_viewed_course") |> json_response(200)
+
+        if role == :student do
+          assert response["courseRegistration"]["courseId"] == exam_course.id
+          assert latest["courseRegistration"]["courseId"] == exam_course.id
+          assert [%{"courseId" => id}] = response["user"]["courses"]
+          assert id == exam_course.id
+        else
+          assert response["courseRegistration"]["courseId"] == user.latest_viewed_course_id
+          assert latest["courseRegistration"]["courseId"] == user.latest_viewed_course_id
+          assert length(response["user"]["courses"]) == 2
+        end
+      end
+    end
+
     @tag authenticate: :student, group: true
     test "success, student non-story fields", %{conn: conn} do
       user = conn.assigns.current_user
@@ -90,7 +133,8 @@ defmodule CadetWeb.UserControllerTest do
               "viewable" => true,
               "role" => "#{another_cr.role}"
             }
-          ]
+          ],
+          "isPaused" => false
         },
         "courseRegistration" => %{
           "courseRegId" => cr.id,
@@ -113,6 +157,8 @@ defmodule CadetWeb.UserControllerTest do
           "sourceChapter" => 1,
           "sourceVariant" => "default",
           "viewable" => true,
+          "enableExamMode" => false,
+          "isOfficialCourse" => true,
           "enableContestLeaderboard" => true,
           "enableOverallLeaderboard" => true,
           "topLeaderboardDisplay" => 100,
@@ -166,6 +212,18 @@ defmodule CadetWeb.UserControllerTest do
     end
 
     @tag sign_in: %{latest_viewed_course: nil}
+    test "lists enrollments when no latest course is selected", %{conn: conn} do
+      registration = insert(:course_registration, user: conn.assigns.current_user, role: :student)
+
+      response = conn |> get("/v2/user") |> json_response(200)
+
+      assert [%{"courseId" => course_id}] = response["user"]["courses"]
+      assert course_id == registration.course_id
+      assert response["courseRegistration"] == nil
+      assert response["courseConfiguration"] == nil
+    end
+
+    @tag sign_in: %{latest_viewed_course: nil}
     test "success, no latest_viewed_course", %{conn: conn} do
       user = conn.assigns.current_user
 
@@ -178,7 +236,8 @@ defmodule CadetWeb.UserControllerTest do
         "user" => %{
           "userId" => user.id,
           "name" => user.name,
-          "courses" => []
+          "courses" => [],
+          "isPaused" => false
         },
         "courseRegistration" => nil,
         "courseConfiguration" => nil,
@@ -333,6 +392,8 @@ defmodule CadetWeb.UserControllerTest do
           "sourceChapter" => 1,
           "sourceVariant" => "default",
           "viewable" => true,
+          "enableExamMode" => false,
+          "isOfficialCourse" => true,
           "enableContestLeaderboard" => true,
           "enableOverallLeaderboard" => true,
           "topLeaderboardDisplay" => 100,
@@ -461,6 +522,76 @@ defmodule CadetWeb.UserControllerTest do
              |> put(build_url(course_id) <> "/research_agreement", params)
              |> response(400) == "agreed_to_research is invalid"
     end
+  end
+
+  @tag authenticate: :student
+  test "focus reports validate the state and stay within the authenticated course", %{conn: conn} do
+    course_id = conn.assigns.course_id
+    user_id = conn.assigns.current_user.id
+    course = Repo.get!(Cadet.Courses.Course, course_id)
+    course |> Ecto.Changeset.change(enable_exam_mode: true) |> Repo.update!()
+
+    for state <- [0, 1] do
+      conn
+      |> post("/v2/courses/#{course_id}/user/focus/#{state}")
+      |> response(200)
+
+      assert Repo.get_by(Cadet.ExamMode.Event,
+               user_id: user_id,
+               course_id: course_id,
+               event_type: if(state == 0, do: :focus_lost, else: :focus_regained)
+             )
+    end
+
+    conn
+    |> post("/v2/courses/#{course_id}/user/focus/2")
+    |> response(403)
+
+    other_course = insert(:course)
+
+    conn
+    |> post("/v2/courses/#{other_course.id}/user/focus/0")
+    |> response(403)
+
+    assert Repo.aggregate(Cadet.ExamMode.Event, :count) == 2
+  end
+
+  @tag authenticate: :student
+  test "focus reports use authenticated identity, server time and the user-agent header", %{
+    conn: conn
+  } do
+    course_id = conn.assigns.course_id
+    user_id = conn.assigns.current_user.id
+    course = Repo.get!(Cadet.Courses.Course, course_id)
+    course |> Ecto.Changeset.change(enable_exam_mode: true) |> Repo.update!()
+    other_user = insert(:user)
+    before = DateTime.utc_now()
+
+    conn
+    |> put_req_header("user-agent", "Exam browser/1.0")
+    |> post("/v2/courses/#{course_id}/user/focus/0", %{
+      "user_id" => other_user.id,
+      "event_type" => "resumed",
+      "inserted_at" => "2000-01-01T00:00:00Z",
+      "user_agent" => "Forged browser"
+    })
+    |> response(200)
+
+    event = Repo.one!(Cadet.ExamMode.Event)
+    assert event.user_id == user_id
+    assert event.course_id == course_id
+    assert event.event_type == :focus_lost
+    assert event.user_agent == "Exam browser/1.0"
+    assert DateTime.compare(event.inserted_at, before) in [:eq, :gt]
+  end
+
+  @tag authenticate: :student
+  test "focus reports outside exam mode do not produce audit events", %{conn: conn} do
+    conn
+    |> post("/v2/courses/#{conn.assigns.course_id}/user/focus/0")
+    |> response(403)
+
+    assert Repo.aggregate(Cadet.ExamMode.Event, :count) == 0
   end
 
   defp build_url(course_id), do: "/v2/courses/#{course_id}/user"

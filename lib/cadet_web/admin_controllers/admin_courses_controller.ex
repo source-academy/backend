@@ -118,6 +118,14 @@ defmodule CadetWeb.AdminCoursesController do
       top_leaderboard_display(:body, :integer, "Top Leaderboard Display")
       top_contest_leaderboard_display(:body, :integer, "Top Contest Leaderboard Display")
       enable_stories(:body, :boolean, "Enable stories")
+      enable_exam_mode(:body, :boolean, "Enable exam mode")
+
+      resume_code(
+        :body,
+        :string,
+        "Resume code that paused students need to enter to resume their use of Source Academy (at least 4 characters)"
+      )
+
       enable_llm_grading(:body, :boolean, "Enable LLM grading")
       llm_api_key(:body, :string, "OpenAI API key for this course")
       sublanguage(:body, Schema.ref(:AdminSublanguage), "sublanguage object")

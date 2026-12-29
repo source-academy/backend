@@ -8,50 +8,76 @@ defmodule CadetWeb.UserController do
   require Logger
   alias Cadet.Accounts.CourseRegistrations
 
-  alias Cadet.{Accounts, Assessments}
+  alias Cadet.{Accounts, Assessments, ExamMode}
 
   def index(conn, _) do
     user = conn.assigns.current_user
     Logger.info("Fetching user details for user #{user.id}")
 
-    courses = CourseRegistrations.get_courses(conn.assigns.current_user)
+    exam_mode_course = CourseRegistrations.get_exam_mode_course(user)
 
-    if user.latest_viewed_course_id do
-      latest = CourseRegistrations.get_user_course(user.id, user.latest_viewed_course_id)
-      xp = Assessments.assessments_total_xp(latest)
-      max_xp = Assessments.user_max_xp(latest)
-      story = Assessments.user_current_story(latest)
+    cond do
+      exam_mode_course ->
+        xp = Assessments.assessments_total_xp(exam_mode_course)
+        max_xp = Assessments.user_max_xp(exam_mode_course)
+        story = Assessments.user_current_story(exam_mode_course)
 
-      render(
-        conn,
-        "index.json",
-        user: user,
-        courses: courses,
-        latest: latest,
-        max_xp: max_xp,
-        story: story,
-        xp: xp
-      )
-    else
-      render(conn, "index.json",
-        user: user,
-        courses: courses,
-        latest: nil,
-        max_xp: nil,
-        story: nil,
-        xp: nil
-      )
+        render(
+          conn,
+          "index.json",
+          user: user,
+          courses: [exam_mode_course],
+          latest: exam_mode_course,
+          max_xp: max_xp,
+          story: story,
+          xp: xp
+        )
+
+      user.latest_viewed_course_id ->
+        courses = CourseRegistrations.get_courses(user)
+        latest = CourseRegistrations.get_user_course(user.id, user.latest_viewed_course_id)
+        xp = Assessments.assessments_total_xp(latest)
+        max_xp = Assessments.user_max_xp(latest)
+        story = Assessments.user_current_story(latest)
+
+        render(
+          conn,
+          "index.json",
+          user: user,
+          courses: courses,
+          latest: latest,
+          max_xp: max_xp,
+          story: story,
+          xp: xp
+        )
+
+      true ->
+        render(conn, "index.json",
+          user: user,
+          courses: CourseRegistrations.get_courses(user),
+          latest: nil,
+          max_xp: nil,
+          story: nil,
+          xp: nil
+        )
     end
   end
 
   def get_latest_viewed(conn, _) do
     user = conn.assigns.current_user
     Logger.info("Fetching latest viewed course for user #{user.id}")
+    exam_mode_course = CourseRegistrations.get_exam_mode_course(user)
 
     latest =
-      case user.latest_viewed_course_id do
-        nil -> nil
-        _ -> CourseRegistrations.get_user_course(user.id, user.latest_viewed_course_id)
+      cond do
+        exam_mode_course ->
+          CourseRegistrations.get_user_course(user.id, exam_mode_course.course_id)
+
+        user.latest_viewed_course_id ->
+          CourseRegistrations.get_user_course(user.id, user.latest_viewed_course_id)
+
+        true ->
+          nil
       end
 
     get_course_reg_config(conn, latest)
@@ -114,6 +140,48 @@ defmodule CadetWeb.UserController do
         conn
         |> put_status(status)
         |> text(message)
+    end
+  end
+
+  def pause_user(conn, _params) do
+    user_agent = conn |> get_req_header("user-agent") |> List.first()
+
+    case Accounts.pause_user(
+           conn.assigns.current_user,
+           conn.assigns.course_reg.course_id,
+           user_agent
+         ) do
+      {:ok, _} ->
+        conn
+        |> put_status(:ok)
+        |> text("User is paused.")
+
+      {:error, {status, message}} ->
+        send_resp(conn, status, message)
+
+      {:error, _} ->
+        conn
+        |> put_status(500)
+        |> text(:error)
+    end
+  end
+
+  def log_user_focus_change(conn, %{"course_id" => course_id, "state" => state}) do
+    user = conn.assigns.current_user
+
+    focus_state =
+      case state do
+        "0" -> 0
+        "1" -> 1
+        _ -> nil
+      end
+
+    user_agent = conn |> get_req_header("user-agent") |> List.first()
+
+    case ExamMode.record_focus_change(user, course_id, focus_state, user_agent) do
+      {:ok, _} -> send_resp(conn, :ok, "")
+      {:error, {status, message}} -> send_resp(conn, status, message)
+      {:error, _changeset} -> send_resp(conn, :internal_server_error, "")
     end
   end
 
@@ -357,6 +425,8 @@ defmodule CadetWeb.UserController do
             )
 
             enable_stories(:boolean, "Enable stories", required: true)
+            enable_exam_mode(:boolean, "Enable exam mode", required: true)
+            is_official_course(:boolean, "Course status (official institution course)")
             source_chapter(:integer, "Source Chapter number from 1 to 20", required: true)
             source_variant(Schema.ref(:SourceVariant), "Source Variant name", required: true)
             module_help_text(:string, "Module help text", required: true)
@@ -375,6 +445,8 @@ defmodule CadetWeb.UserController do
             top_leaderboard_display: 100,
             top_contest_leaderboard_display: 10,
             enable_stories: false,
+            enable_exam_mode: false,
+            is_official_course: true,
             source_chapter: 1,
             source_variant: "default",
             module_help_text: "Help text",

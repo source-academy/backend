@@ -9,6 +9,7 @@ defmodule Cadet.Accounts do
 
   alias Cadet.Accounts.{Query, User, CourseRegistration}
   alias Cadet.Auth.Provider
+  alias Cadet.ExamMode
 
   @doc """
   Register new User entity using Cadet.Accounts.Form.Registration
@@ -99,6 +100,87 @@ defmodule Cadet.Accounts do
       {:ok, user}
     end
   end
+
+  @doc """
+  Records a DevTools report and pauses a student in their selected exam course.
+  """
+  @spec pause_user(User.t(), integer() | String.t(), String.t() | nil) ::
+          {:ok, User.t()} | {:error, Ecto.Changeset.t() | {atom(), String.t()}}
+  def pause_user(user = %User{}, course_id, user_agent \\ nil) do
+    transact_exam_user(user, course_id, fn current_user, course ->
+      record_exam_event(current_user, course, :devtools_detected, user_agent)
+
+      if current_user.is_paused do
+        {:ok, current_user}
+      else
+        paused = set_paused(current_user, true)
+        record_exam_event(paused, course, :paused, user_agent)
+        {:ok, paused}
+      end
+    end)
+  end
+
+  @doc """
+  Records an eligible code submission and resumes a paused student if the code matches.
+  Incorrect submissions remain recorded; technical write failures roll back all writes.
+  """
+  @spec resume_user(User.t(), integer() | String.t(), term(), String.t() | nil) ::
+          {:ok, User.t()} | {:error, Ecto.Changeset.t() | {atom(), String.t()}}
+  def resume_user(user = %User{}, course_id, resume_code, user_agent \\ nil) do
+    transact_exam_user(user, course_id, fn current_user, course ->
+      if current_user.is_paused do
+        record_exam_event(current_user, course, :resume_code_submitted, user_agent)
+        resume_exam_user(current_user, course, resume_code, user_agent)
+      else
+        {:error, {:forbidden, ""}}
+      end
+    end)
+  end
+
+  defp resume_exam_user(user, course, resume_code, user_agent) do
+    if is_binary(resume_code) and resume_code == course.resume_code do
+      resumed = set_paused(user, false)
+      record_exam_event(resumed, course, :resumed, user_agent)
+      {:ok, resumed}
+    else
+      {:error, {:forbidden, ""}}
+    end
+  end
+
+  defp transact_exam_user(%User{id: user_id}, course_id, operation) do
+    result =
+      Repo.transaction(fn ->
+        user = User |> where(id: ^user_id) |> lock("FOR UPDATE") |> Repo.one()
+
+        with %User{} <- user,
+             {:ok, registration} <- ExamMode.authorize_course(user, course_id) do
+          operation.(user, registration.course)
+        else
+          _ -> Repo.rollback({:forbidden, ""})
+        end
+      end)
+
+    case result do
+      {:ok, result} -> result
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp set_paused(user, paused) do
+    user
+    |> User.changeset(%{is_paused: paused})
+    |> Repo.update()
+    |> persist_exam_result()
+  end
+
+  defp record_exam_event(user, course, event_type, user_agent) do
+    user.id
+    |> ExamMode.record_event(course.id, event_type, user_agent)
+    |> persist_exam_result()
+  end
+
+  defp persist_exam_result({:ok, value}), do: value
+  defp persist_exam_result({:error, reason}), do: Repo.rollback(reason)
 
   def update_latest_viewed(user = %User{id: user_id}, latest_viewed_course_id)
       when is_ecto_id(latest_viewed_course_id) do

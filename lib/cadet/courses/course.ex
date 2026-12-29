@@ -18,6 +18,9 @@ defmodule Cadet.Courses.Course do
           top_leaderboard_display: integer(),
           top_contest_leaderboard_display: integer(),
           enable_stories: boolean(),
+          enable_exam_mode: boolean(),
+          resume_code: String.t(),
+          is_official_course: boolean(),
           enable_llm_grading: boolean(),
           enable_pixelbot: boolean(),
           llm_api_key: String.t() | nil,
@@ -44,6 +47,9 @@ defmodule Cadet.Courses.Course do
     field(:top_leaderboard_display, :integer, default: 100)
     field(:top_contest_leaderboard_display, :integer, default: 10)
     field(:enable_stories, :boolean, default: false)
+    field(:enable_exam_mode, :boolean, default: false)
+    field(:resume_code, :string)
+    field(:is_official_course, :boolean, default: false)
     field(:enable_llm_grading, :boolean, default: false)
     field(:enable_pixelbot, :boolean, default: false)
     field(:llm_api_key, :string, default: nil)
@@ -66,15 +72,40 @@ defmodule Cadet.Courses.Course do
   end
 
   @required_fields ~w(course_name viewable enable_game
-    enable_achievements enable_overall_leaderboard enable_contest_leaderboard top_leaderboard_display top_contest_leaderboard_display enable_stories source_chapter source_variant)a
-  @optional_fields ~w(course_short_name module_help_text enable_llm_grading enable_pixelbot llm_api_key llm_model llm_api_url llm_course_level_prompt pixelbot_routing_prompt pixelbot_answer_prompt feedback_url)a
+    enable_exam_mode enable_achievements enable_overall_leaderboard enable_contest_leaderboard top_leaderboard_display top_contest_leaderboard_display enable_stories source_chapter source_variant)a
+  @optional_fields ~w(course_short_name module_help_text resume_code enable_llm_grading enable_pixelbot llm_api_key llm_model llm_api_url llm_course_level_prompt pixelbot_routing_prompt pixelbot_answer_prompt feedback_url)a
 
   def changeset(course, params) do
     course
     |> cast(params, @required_fields ++ @optional_fields)
     |> validate_required(@required_fields)
     |> validate_sublanguage_combination(params)
+    |> validate_resume_code()
+    |> validate_exam_mode()
     |> put_encrypted_llm_api_key()
+  end
+
+  defp validate_resume_code(changeset) do
+    if Map.has_key?(changeset.params || %{}, "resume_code") do
+      changeset
+      |> validate_required([:resume_code], message: "Resume code must not be empty.")
+      |> validate_length(:resume_code, min: 4)
+    else
+      changeset
+    end
+  end
+
+  defp validate_exam_mode(changeset) do
+    if get_field(changeset, :enable_exam_mode) == true and
+         get_field(changeset, :is_official_course) != true do
+      add_error(
+        changeset,
+        :enable_exam_mode,
+        "Exam mode is only available for official institution course."
+      )
+    else
+      changeset
+    end
   end
 
   def put_encrypted_llm_api_key(changeset) do

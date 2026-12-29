@@ -17,6 +17,8 @@ defmodule CadetWeb.Plug.CourseScopeCoverageTest do
 
   # {verb, path, param} => the handler code that constrains the lookup to the caller's course.
   @scoped_in_handler %{
+    {:post, "#{@c}/user/focus/:state", "state"} =>
+      "UserController validates the 0/1 focus enum; it is not an object id",
     {:get, "#{@c}/assessments/question/:questionid/versions/:versionid", "versionid"} =>
       "VersionManager looks up versions through the caller's own submission",
     {:put, "#{@c}/assessments/question/:questionid/versions/:versionid/name", "versionid"} =>

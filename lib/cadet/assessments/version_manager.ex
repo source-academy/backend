@@ -7,7 +7,7 @@ defmodule Cadet.Assessments.VersionManager do
 
   require Logger
 
-  alias Cadet.CourseScope
+  alias Cadet.{Assessments, CourseScope}
   alias Cadet.Accounts.{CourseRegistration, Team}
 
   alias Cadet.Assessments.{
@@ -86,7 +86,15 @@ defmodule Cadet.Assessments.VersionManager do
 
   def save_version(question = %Question{}, cr = %CourseRegistration{}, raw_content) do
     with :ok <- CourseScope.check(:question, question.id, cr.course_id),
-         do: do_save_version(question, cr, raw_content)
+         :ok <- authorize_version_write(question, cr) do
+      do_save_version(question, cr, raw_content)
+    end
+  end
+
+  defp authorize_version_write(question, cr) do
+    if cr.role in [:staff, :admin] or Assessments.is_open?(question.assessment),
+      do: :ok,
+      else: {:error, {:forbidden, "Assessment not open"}}
   end
 
   defp do_save_version(
@@ -101,6 +109,7 @@ defmodule Cadet.Assessments.VersionManager do
         Repo.transaction(fn ->
           with {:ok, _team} <- find_team(question.assessment.id, cr_id),
                {:ok, submission} <- find_or_create_submission(cr, question.assessment),
+               :ok <- authorize_submission_write(submission, cr),
                {:ok, answer} <- find_or_create_answer(question, submission, raw_content),
                {:ok, _version} <- insert_version(question, answer, raw_content) do
             Logger.info("Successfully saved version for answer #{question.id} for user #{cr_id}")
@@ -109,6 +118,9 @@ defmodule Cadet.Assessments.VersionManager do
             {:error, :team_not_found} ->
               Logger.error("Team not found for question #{question.id} and user #{cr_id}")
               Repo.rollback({:bad_request, "Your existing Team has been deleted!"})
+
+            {:error, reason} ->
+              Repo.rollback(reason)
 
             error ->
               Logger.error("Unknown error occurred while saving version: #{inspect(error)}")
@@ -121,6 +133,12 @@ defmodule Cadet.Assessments.VersionManager do
         {:error, error} -> {:error, error}
       end
     end
+  end
+
+  defp authorize_submission_write(submission, cr) do
+    if cr.role in [:staff, :admin] or submission.status != :submitted,
+      do: :ok,
+      else: {:error, {:forbidden, "Assessment submission already finalised"}}
   end
 
   defp find_or_create_answer(

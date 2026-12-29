@@ -31,6 +31,9 @@ defmodule CadetWeb.CoursesControllerTest do
         "top_leaderboard_display" => "100",
         "top_contest_leaderboard_display" => "10",
         "enable_stories" => "true",
+        "enable_exam_mode" => "false",
+        "is_official_course" => "true",
+        "resume_code" => "resume_code",
         "source_chapter" => "1",
         "source_variant" => "default",
         "module_help_text" => "Help Text"
@@ -74,6 +77,9 @@ defmodule CadetWeb.CoursesControllerTest do
         "enable_game" => "true",
         "enable_achievements" => "true",
         "enable_stories" => "true",
+        "enable_exam_mode" => "false",
+        "is_official_course" => "true",
+        "resume_code" => "resume_code",
         "source_chapter" => "1",
         "source_variant" => "default",
         "module_help_text" => "Help Text"
@@ -96,6 +102,9 @@ defmodule CadetWeb.CoursesControllerTest do
         "enable_game" => "true",
         "enable_achievements" => "true",
         "enable_stories" => "true",
+        "enable_exam_mode" => "false",
+        "is_official_course" => "true",
+        "resume_code" => "resume_code",
         "source_chapter" => "1",
         "source_variant" => "default",
         "module_help_text" => "Help Text"
@@ -123,6 +132,9 @@ defmodule CadetWeb.CoursesControllerTest do
         "top_leaderboard_display" => "100",
         "top_contest_leaderboard_display" => "10",
         "enable_stories" => "true",
+        "enable_exam_mode" => "false",
+        "is_official_course" => "true",
+        "resume_code" => "resume_code",
         "source_chapter" => "1",
         "source_variant" => "default",
         "module_help_text" => "Help Text"
@@ -277,6 +289,64 @@ defmodule CadetWeb.CoursesControllerTest do
   end
 
   describe "GET /v2/courses/course_id/config" do
+    for role <- [:admin, :staff, :student] do
+      @tag authenticate: role
+      test "preserves current config and protects the resume code for #{role}", %{conn: conn} do
+        course_id = conn.assigns.course_id
+
+        course = Repo.get!(Course, course_id)
+
+        course
+        |> Course.changeset(%{
+          enable_exam_mode: true,
+          resume_code: "exam-resume",
+          enable_llm_grading: true,
+          enable_pixelbot: true,
+          llm_api_key: "test-api-key",
+          llm_model: "test-model",
+          llm_api_url: "https://example.com/llm",
+          llm_course_level_prompt: "Course prompt",
+          pixelbot_routing_prompt: "Routing prompt",
+          pixelbot_answer_prompt: "Answer prompt",
+          feedback_url: "https://example.com/feedback",
+          top_leaderboard_display: 17,
+          top_contest_leaderboard_display: 7,
+          source_chapter: 5,
+          source_variant: "default"
+        })
+        |> Repo.update!()
+
+        config =
+          conn |> get(build_url_config(course_id)) |> json_response(200) |> Map.fetch!("config")
+
+        assert %{
+                 "enableExamMode" => true,
+                 "isOfficialCourse" => true,
+                 "enableLlmGrading" => true,
+                 "enablePixelbot" => true,
+                 "llmModel" => "test-model",
+                 "llmApiUrl" => "https://example.com/llm",
+                 "llmCourseLevelPrompt" => "Course prompt",
+                 "pixelbotRoutingPrompt" => "Routing prompt",
+                 "pixelbotAnswerPrompt" => "Answer prompt",
+                 "feedbackUrl" => "https://example.com/feedback",
+                 "enableOverallLeaderboard" => true,
+                 "enableContestLeaderboard" => true,
+                 "topLeaderboardDisplay" => 17,
+                 "topContestLeaderboardDisplay" => 7,
+                 "sourceChapter" => 5
+               } = config
+
+        refute Map.has_key?(config, "llmApiKey")
+
+        if conn.assigns.test_cr.role == :admin do
+          assert config["resumeCode"] == "exam-resume"
+        else
+          refute Map.has_key?(config, "resumeCode")
+        end
+      end
+    end
+
     @tag authenticate: :student
     test "succeeds", %{conn: conn} do
       course_id = conn.assigns[:course_id]
@@ -314,6 +384,50 @@ defmodule CadetWeb.CoursesControllerTest do
 
       assert response(conn, 403) == "Forbidden"
     end
+  end
+
+  @tag authenticate: :student
+  test "pause and resume retain the course membership checks", %{conn: conn} do
+    other_course = insert(:course)
+    user_id = conn.assigns.current_user.id
+
+    conn
+    |> put("/v2/courses/#{other_course.id}/user/pause")
+    |> response(403)
+
+    conn
+    |> post("/v2/courses/#{other_course.id}/resume_code", %{
+      "resume_code" => other_course.resume_code
+    })
+    |> response(403)
+
+    assert Repo.get!(User, user_id).is_paused == false
+  end
+
+  @tag authenticate: :student
+  test "a paused student can resume only with the correct course code", %{conn: conn} do
+    course_id = conn.assigns.course_id
+    user_id = conn.assigns.current_user.id
+    course = Repo.get!(Course, course_id)
+    course |> Ecto.Changeset.change(enable_exam_mode: true) |> Repo.update!()
+
+    conn
+    |> put("/v2/courses/#{course_id}/user/pause")
+    |> response(200)
+
+    assert Repo.get!(User, user_id).is_paused == true
+
+    conn
+    |> post("/v2/courses/#{course_id}/resume_code", %{"resume_code" => "wrong-code"})
+    |> response(403)
+
+    assert Repo.get!(User, user_id).is_paused == true
+
+    conn
+    |> post("/v2/courses/#{course_id}/resume_code", %{"resume_code" => "resume_code"})
+    |> response(200)
+
+    assert Repo.get!(User, user_id).is_paused == false
   end
 
   defp build_url_create, do: "/v2/config/create"
