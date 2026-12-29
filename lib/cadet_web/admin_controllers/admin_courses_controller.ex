@@ -126,7 +126,7 @@ defmodule CadetWeb.AdminCoursesController do
       languageConfig(
         :body,
         :object,
-        "Language groups offered by the course (see Cadet.Courses.LanguageConfig), or null to offer everything"
+        "Languages and menu groups offered by the course (see Cadet.Courses.LanguageConfig), or null to offer everything"
       )
     end
 

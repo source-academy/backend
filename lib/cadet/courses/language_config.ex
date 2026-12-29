@@ -51,21 +51,21 @@ defmodule Cadet.Courses.LanguageConfig do
          :ok <- check_unique(config["languages"], "id", "language ids"),
          :ok <- check_list(config["groups"], 0..@max_groups, "groups"),
          :ok <- check_each(config["groups"], &validate_group/1),
-         :ok <- check_unique(config["groups"], "id", "group ids"),
+         :ok <- check_unique(config["groups"], "id", "menu group ids"),
          :ok <- check_membership(config["languages"], config["groups"]) do
       check(byte_size(Jason.encode!(config)) <= @max_bytes, "the configuration is too large")
     end
   end
 
   defp validate_group(group) do
-    with :ok <- check_keys(group, ~w(id name languages), "a group"),
+    with :ok <- check_keys(group, ~w(id name languages), "a menu group"),
          :ok <- check_id(group["id"]),
          :ok <- check_name(group["name"]),
-         :ok <- check_list(group["languages"], 1..@max_languages, "the languages of a group"),
+         :ok <- check_list(group["languages"], 1..@max_languages, "the languages of a menu group"),
          :ok <- check_each(group["languages"], &check_id/1) do
       check(
         group["languages"] == Enum.uniq(group["languages"]),
-        "a language may be in a group only once"
+        "a language may be in a menu group only once"
       )
     end
   end
@@ -75,8 +75,8 @@ defmodule Cadet.Courses.LanguageConfig do
     grouped = groups |> Enum.flat_map(& &1["languages"]) |> MapSet.new()
 
     with :ok <-
-           check(MapSet.subset?(grouped, offered), "groups may only list offered languages") do
-      check(MapSet.subset?(offered, grouped), "every language must be in a group")
+           check(MapSet.subset?(grouped, offered), "menu groups may only list offered languages") do
+      check(MapSet.subset?(offered, grouped), "every language must be in a menu group")
     end
   end
 

@@ -39,7 +39,7 @@ defmodule Cadet.Courses.LanguageConfigTest do
   test "rejects missing and unknown keys" do
     assert_invalid(Map.delete(@config, "languages"), "exactly the keys")
     assert_invalid(Map.put(@config, "extra", 1), "exactly the keys")
-    assert_invalid(with_group(%{"extra" => 1}), "a group")
+    assert_invalid(with_group(%{"extra" => 1}), "a menu group")
     assert_invalid(with_language(%{"path" => "https://example.com/e.js"}), "a language")
 
     assert_invalid(
@@ -56,7 +56,7 @@ defmodule Cadet.Courses.LanguageConfigTest do
   end
 
   test "rejects a group without languages and a language without evaluators" do
-    assert_invalid(with_group(%{"languages" => []}), "languages of a group")
+    assert_invalid(with_group(%{"languages" => []}), "languages of a menu group")
     assert_invalid(with_language(%{"evaluators" => []}), "evaluators")
   end
 
@@ -78,7 +78,7 @@ defmodule Cadet.Courses.LanguageConfigTest do
   end
 
   test "rejects duplicates" do
-    assert_invalid(%{@config | "groups" => [@group, @group]}, "group ids")
+    assert_invalid(%{@config | "groups" => [@group, @group]}, "menu group ids")
     assert_invalid(%{@config | "languages" => [@language, @language]}, "language ids")
     assert_invalid(with_group(%{"languages" => ["python4", "python4"]}), "only once")
 
