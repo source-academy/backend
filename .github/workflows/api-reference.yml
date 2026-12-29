@@ -1,4 +1,4 @@
-# Publishes the API reference at https://docs.sourceacademy.org/backend/ (source-academy/docs#46): the Swagger
+# Publishes the API reference at https://docs.sourceacademy.org/backend/: the Swagger
 # description that `mix phx.swagger.generate` writes from the annotations in the controllers, with the Swagger UI that
 # comes with phoenix_swagger.
 #
