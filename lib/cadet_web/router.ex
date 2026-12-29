@@ -314,12 +314,10 @@ defmodule CadetWeb.Router do
   #   pipe_through :api
   # end
 
-  @version Mix.Project.config()[:version]
-
   def swagger_info do
     %{
       info: %{
-        version: @version,
+        version: "2.0",
         title: "Source Academy backend API"
       },
       basePath: "/v2",
