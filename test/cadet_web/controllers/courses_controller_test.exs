@@ -5,7 +5,7 @@ defmodule CadetWeb.CoursesControllerTest do
 
   alias Cadet.Repo
   alias Cadet.Accounts.{User, CourseRegistration}
-  alias Cadet.Courses.Course
+  alias Cadet.Courses.{Course, LanguageConfig}
   alias CadetWeb.CoursesController
 
   test "swagger" do
@@ -216,14 +216,12 @@ defmodule CadetWeb.CoursesControllerTest do
 
       conn |> post("/v2/config/create", params) |> response(200)
 
-      course =
-        Cadet.Courses.Course
-        |> Cadet.Repo.get_by!(course_name: "Software Engineering")
+      course = Repo.get_by!(Course, course_name: "Software Engineering")
 
-      assert course.language_config == Cadet.Courses.LanguageConfig.empty()
+      assert course.language_config == LanguageConfig.empty()
       assert course.source_chapter == 1
       assert course.source_variant == "default"
-      assert Cadet.Repo.get!(Cadet.Accounts.User, user.id).latest_viewed_course_id == course.id
+      assert Repo.get!(User, user.id).latest_viewed_course_id == course.id
     end
 
     @tag authenticate: :admin
@@ -247,7 +245,7 @@ defmodule CadetWeb.CoursesControllerTest do
       conn |> post(build_url_create(), params) |> response(200)
 
       course = Repo.get_by!(Course, course_name: "Null values")
-      assert course.language_config == Cadet.Courses.LanguageConfig.empty()
+      assert course.language_config == LanguageConfig.empty()
       assert course.source_chapter == 1
 
       false_chapter = %{params | "course_name" => "False chapter", "source_chapter" => false}
@@ -276,7 +274,7 @@ defmodule CadetWeb.CoursesControllerTest do
       assert response(resp, 200) == "OK"
       course = Repo.get_by!(Course, course_name: "No variant")
       assert course.source_variant == "default"
-      assert course.language_config == Cadet.Courses.LanguageConfig.empty()
+      assert course.language_config == LanguageConfig.empty()
     end
 
     @tag authenticate: :admin
