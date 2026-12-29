@@ -33,6 +33,20 @@ defmodule CadetWeb.AdminCoursesControllerTest do
     end
 
     @tag authenticate: :admin
+    test "a chapter sent without a variant resets the variant", %{conn: conn} do
+      course_id = conn.assigns[:course_id]
+      url = build_url_course_config(course_id)
+      conn |> put(url, %{"sourceChapter" => 2, "sourceVariant" => "lazy"}) |> response(200)
+
+      # What the frontend sends: a position in the language directory and nothing else.
+      conn |> put(url, %{"sourceChapter" => 11}) |> response(200)
+
+      course = Repo.get(Course, course_id)
+      assert course.source_chapter == 11
+      assert course.source_variant == "default"
+    end
+
+    @tag authenticate: :admin
     test "succeeds 2", %{conn: conn} do
       course_id = conn.assigns[:course_id]
       old_course = to_map(Repo.get(Course, course_id))

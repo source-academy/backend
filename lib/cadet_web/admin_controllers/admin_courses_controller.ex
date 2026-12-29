@@ -7,7 +7,7 @@ defmodule CadetWeb.AdminCoursesController do
 
   def update_course_config(conn, params = %{"course_id" => course_id})
       when is_ecto_id(course_id) do
-    params = params |> to_snake_case_atom_keys()
+    params = params |> to_snake_case_atom_keys() |> put_default_variant()
 
     case Courses.update_course_config(course_id, params) do
       {:ok, _} ->
@@ -26,6 +26,13 @@ defmodule CadetWeb.AdminCoursesController do
         |> text("Invalid parameter(s)")
     end
   end
+
+  # The frontend saves only the chapter. The variant is legacy, but the two are validated as a pair,
+  # and an old variant must not stay with a new chapter.
+  defp put_default_variant(params = %{source_chapter: _}),
+    do: Map.put_new(params, :source_variant, "default")
+
+  defp put_default_variant(params), do: params
 
   def get_assessment_configs(conn, %{"course_id" => course_id}) when is_ecto_id(course_id) do
     assessment_configs = Courses.get_assessment_configs(course_id)
