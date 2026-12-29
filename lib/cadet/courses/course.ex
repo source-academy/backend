@@ -4,7 +4,7 @@ defmodule Cadet.Courses.Course do
   """
   use Cadet, :model
 
-  alias Cadet.Courses.AssessmentConfig
+  alias Cadet.Courses.{AssessmentConfig, LanguageConfig}
   alias CadetWeb.AICommentsHelpers
 
   @type t :: %__MODULE__{
@@ -30,6 +30,7 @@ defmodule Cadet.Courses.Course do
           source_chapter: integer(),
           source_variant: String.t(),
           module_help_text: String.t(),
+          language_config: map() | nil,
           assets_prefix: String.t() | nil
         }
 
@@ -56,6 +57,7 @@ defmodule Cadet.Courses.Course do
     field(:source_chapter, :integer)
     field(:source_variant, :string)
     field(:module_help_text, :string)
+    field(:language_config, :map)
 
     # for now, only settable from database
     field(:assets_prefix, :string, default: nil)
@@ -67,14 +69,24 @@ defmodule Cadet.Courses.Course do
 
   @required_fields ~w(course_name viewable enable_game
     enable_achievements enable_overall_leaderboard enable_contest_leaderboard top_leaderboard_display top_contest_leaderboard_display enable_stories source_chapter source_variant)a
-  @optional_fields ~w(course_short_name module_help_text enable_llm_grading enable_pixelbot llm_api_key llm_model llm_api_url llm_course_level_prompt pixelbot_routing_prompt pixelbot_answer_prompt feedback_url)a
+  @optional_fields ~w(course_short_name module_help_text enable_llm_grading enable_pixelbot llm_api_key llm_model llm_api_url llm_course_level_prompt pixelbot_routing_prompt pixelbot_answer_prompt feedback_url language_config)a
 
   def changeset(course, params) do
     course
     |> cast(params, @required_fields ++ @optional_fields)
     |> validate_required(@required_fields)
     |> validate_sublanguage_combination(params)
+    |> validate_language_config()
     |> put_encrypted_llm_api_key()
+  end
+
+  defp validate_language_config(changeset) do
+    validate_change(changeset, :language_config, fn :language_config, config ->
+      case LanguageConfig.validate(config) do
+        :ok -> []
+        {:error, reason} -> [language_config: reason]
+      end
+    end)
   end
 
   def put_encrypted_llm_api_key(changeset) do

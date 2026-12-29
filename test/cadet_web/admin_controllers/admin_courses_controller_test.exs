@@ -171,6 +171,69 @@ defmodule CadetWeb.AdminCoursesControllerTest do
     end
   end
 
+  describe "PUT /v2/courses/{course_id}/admin/config with a language configuration" do
+    @language_config %{
+      "version" => 1,
+      "languages" => [
+        %{
+          "id" => "python4Typed",
+          "name" => "Python §4 Typed",
+          "textbook" => false,
+          "evaluators" => [%{"id" => "python4TypedPy2js", "name" => "Default"}],
+          "tools" => []
+        }
+      ],
+      "groups" => [%{"id" => "g_1", "name" => "Typed", "languages" => ["python4Typed"]}]
+    }
+
+    @tag authenticate: :admin
+    test "stores it, returns it, and clears it with null", %{conn: conn} do
+      course_id = conn.assigns.course_id
+      url = build_url_course_config(course_id)
+
+      conn
+      |> put(url, %{"languageConfig" => @language_config})
+      |> response(200)
+
+      assert Repo.get(Course, course_id).language_config == @language_config
+
+      config = conn |> get("/v2/courses/#{course_id}/config") |> json_response(200)
+      assert config["config"]["languageConfig"] == @language_config
+
+      user = conn |> get("/v2/user") |> json_response(200)
+      assert user["courseConfiguration"]["languageConfig"] == @language_config
+
+      conn
+      |> put(url, %{"languageConfig" => nil})
+      |> response(200)
+
+      assert Repo.get(Course, course_id).language_config == nil
+    end
+
+    @tag authenticate: :admin
+    test "rejects an invalid one", %{conn: conn} do
+      course_id = conn.assigns.course_id
+      url = build_url_course_config(course_id)
+
+      for invalid <- [%{"version" => 1, "groups" => []}, "python"] do
+        conn
+        |> put(url, %{"languageConfig" => invalid})
+        |> response(400)
+      end
+
+      assert Repo.get(Course, course_id).language_config == nil
+    end
+
+    @tag authenticate: :staff
+    test "is for admins only", %{conn: conn} do
+      conn
+      |> put(build_url_course_config(conn.assigns.course_id), %{
+        "languageConfig" => @language_config
+      })
+      |> response(403)
+    end
+  end
+
   describe "GET /v2/courses/{course_id}/admin/configs/assessment_configs" do
     @tag authenticate: :admin
     test "succeeds for admins", %{conn: conn} do
