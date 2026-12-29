@@ -36,28 +36,36 @@ defmodule CadetWeb.ChatController do
   end
 
   swagger_path :chat do
-    put("/chat")
+    post("/chats/message")
 
-    summary("A wrapper for client that send queries to LLMs")
+    summary("Send a message to the chatbot and get its reply")
 
     security([%{JWT: []}])
 
     consumes("application/json")
+    produces("application/json")
 
     parameters do
-      message(
+      body(
         :body,
-        :list,
-        "User message to send to the chatbot. Each user has a single conversation that is automatically used."
+        Schema.new do
+          properties do
+            message(:string, "The message of the user", required: true)
+            section(:string, "The textbook section the user is reading", required: true)
+            initialContext(:string, "The text visible to the user", required: true)
+          end
+        end,
+        "Request body",
+        required: true
       )
     end
 
     response(200, "OK")
     response(400, "Missing or invalid parameter(s)")
-    response(401, "Unauthorized")
+    response(401, "Unauthorised")
     response(404, "No conversation found for user")
     response(422, "Message exceeds the maximum allowed length")
-    response(500, "When OpenAI API returns an error")
+    response(500, "When the OpenAI API returns an error")
   end
 
   def chat(
@@ -174,4 +182,17 @@ defmodule CadetWeb.ChatController do
   end
 
   def max_content_length, do: @max_content_size
+
+  swagger_path :init_chat do
+    post("/chats")
+
+    summary("Get or create the conversation of the user with the chatbot")
+
+    security([%{JWT: []}])
+
+    produces("application/json")
+    response(200, "OK")
+    response(401, "Unauthorised")
+    response(422, "The conversation could not be created")
+  end
 end

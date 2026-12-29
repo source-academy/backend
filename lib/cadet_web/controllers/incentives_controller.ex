@@ -30,6 +30,10 @@ defmodule CadetWeb.IncentivesController do
     summary("Gets achievements")
     security([%{JWT: []}])
 
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+    end
+
     response(200, "OK", Schema.array(:Achievement))
     response(401, "Unauthorised")
   end
@@ -39,6 +43,10 @@ defmodule CadetWeb.IncentivesController do
 
     summary("Gets goals, including user's progress")
     security([%{JWT: []}])
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+    end
 
     response(200, "OK", Schema.array(:GoalWithProgress))
     response(401, "Unauthorised")
@@ -58,6 +66,7 @@ defmodule CadetWeb.IncentivesController do
     security([%{JWT: []}])
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       uuid(:path, :string, "Goal UUID", required: true, format: :uuid)
 
       progress(
@@ -238,6 +247,8 @@ defmodule CadetWeb.IncentivesController do
               :string,
               "Goal type"
             )
+
+            achievementUuids(schema_array(:string, format: :uuid), "Achievements of the goal")
 
             meta(
               :object,

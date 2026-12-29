@@ -87,10 +87,14 @@ defmodule CadetWeb.AdminGoalsController do
   end
 
   swagger_path :index do
-    get("/admin/goals")
+    get("/courses/{course_id}/admin/goals")
 
     summary("Gets goals")
     security([%{JWT: []}])
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+    end
 
     response(200, "OK", Schema.array(:Goal))
     response(401, "Unauthorised")
@@ -98,12 +102,13 @@ defmodule CadetWeb.AdminGoalsController do
   end
 
   swagger_path :index_goals_with_progress do
-    get("/admin/goals/{courseRegId}")
+    get("/courses/{course_id}/admin/users/{courseRegId}/goals")
 
     summary("Gets goals and goal progress of a user")
     security([%{JWT: []}])
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       courseRegId(:path, :integer, "Course Reg ID", required: true)
     end
 
@@ -113,13 +118,14 @@ defmodule CadetWeb.AdminGoalsController do
   end
 
   swagger_path :update do
-    put("/admin/goals/{uuid}")
+    put("/courses/{course_id}/admin/goals/{uuid}")
 
     summary("Inserts or updates a goal")
 
     security([%{JWT: []}])
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       uuid(:path, :string, "Goal UUID", required: true, format: :uuid)
 
       goal(
@@ -136,13 +142,15 @@ defmodule CadetWeb.AdminGoalsController do
   end
 
   swagger_path :bulk_update do
-    put("/admin/goals")
+    put("/courses/{course_id}/admin/goals")
 
     summary("Inserts or updates goals")
 
     security([%{JWT: []}])
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+
       goals(
         :body,
         Schema.array(:Goal),
@@ -157,12 +165,13 @@ defmodule CadetWeb.AdminGoalsController do
   end
 
   swagger_path :update_progress do
-    post("/admin/users/{courseRegId}/goals/{uuid}/progress")
+    post("/courses/{course_id}/admin/users/{courseRegId}/goals/{uuid}/progress")
 
     summary("Inserts or updates own goal progress of specifed goal")
     security([%{JWT: []}])
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       uuid(:path, :string, "Goal UUID", required: true, format: :uuid)
       courseRegId(:path, :integer, "Course Reg ID", required: true)
 
@@ -180,12 +189,13 @@ defmodule CadetWeb.AdminGoalsController do
   end
 
   swagger_path :delete do
-    PhoenixSwagger.Path.delete("/admin/goals/{uuid}")
+    PhoenixSwagger.Path.delete("/courses/{course_id}/admin/goals/{uuid}")
 
     summary("Deletes a goal")
     security([%{JWT: []}])
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       uuid(:path, :string, "Goal UUID", required: true, format: :uuid)
     end
 

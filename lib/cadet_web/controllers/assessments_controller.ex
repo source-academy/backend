@@ -232,6 +232,7 @@ defmodule CadetWeb.AssessmentsController do
     security([%{JWT: []}])
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       assessmentId(:path, :integer, "Assessment ID", required: true)
     end
 
@@ -255,6 +256,10 @@ defmodule CadetWeb.AssessmentsController do
 
     produces("application/json")
 
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+    end
+
     response(200, "OK", Schema.ref(:AssessmentsList))
     response(401, "Unauthorised")
   end
@@ -270,6 +275,7 @@ defmodule CadetWeb.AssessmentsController do
     produces("application/json")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       assessmentId(:path, :integer, "Assessment ID", required: true)
     end
 
@@ -289,6 +295,7 @@ defmodule CadetWeb.AssessmentsController do
     produces("application/json")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       assessmentId(:path, :integer, "Assessment ID", required: true)
 
       password(:body, Schema.ref(:UnlockAssessmentPayload), "Password to unlock assessment",
@@ -300,6 +307,63 @@ defmodule CadetWeb.AssessmentsController do
     response(400, "Missing parameter(s) or invalid assessmentId")
     response(401, "Unauthorised")
     response(403, "Password incorrect")
+  end
+
+  swagger_path :contest_popular_leaderboard do
+    get("/courses/{course_id}/assessments/{assessmentId}/contest_popular_leaderboard")
+
+    summary("Get the top entries of a contest by popular score; empty until it is revealed")
+
+    security([%{JWT: []}])
+
+    produces("application/json")
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+      assessmentId(:path, :integer, "Assessment ID", required: true)
+      count(:query, :integer, "Number of entries, 10 by default")
+    end
+
+    response(200, "OK", Schema.ref(:Leaderboard))
+    response(401, "Unauthorised")
+    response(404, "Not a contest voting assessment")
+  end
+
+  swagger_path :contest_score_leaderboard do
+    get("/courses/{course_id}/assessments/{assessmentId}/contest_score_leaderboard")
+
+    summary("Get the top entries of a contest by score score; empty until it is revealed")
+
+    security([%{JWT: []}])
+
+    produces("application/json")
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+      assessmentId(:path, :integer, "Assessment ID", required: true)
+      count(:query, :integer, "Number of entries, 10 by default")
+    end
+
+    response(200, "OK", Schema.ref(:Leaderboard))
+    response(401, "Unauthorised")
+    response(404, "Not a contest voting assessment")
+  end
+
+  swagger_path :get_all_contests do
+    get("/courses/{course_id}/all_contests")
+
+    summary("Get all contests of the course")
+
+    security([%{JWT: []}])
+
+    produces("application/json")
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+    end
+
+    response(200, "OK")
+    response(401, "Unauthorised")
   end
 
   def swagger_definitions do
@@ -316,7 +380,15 @@ defmodule CadetWeb.AssessmentsController do
             id(:integer, "The assessment ID", required: true)
             title(:string, "The title of the assessment", required: true)
 
-            config(Schema.ref(:AssessmentConfig), "The assessment config", required: true)
+            courseId(:integer, "The course ID", required: true)
+            type(:string, "The type of the assessment", required: true)
+            isManuallyGraded(:boolean, "Is the assessment graded by staff?")
+            isGradingPublished(:boolean, "Is the grading published?")
+            earlySubmissionXp(:integer, "XP bonus for early submission")
+            hasVotingFeatures(:boolean, "Has voting features")
+            isVotingPublished(:boolean, "Is the voting published?")
+            hoursBeforeEarlyXpDecay(:integer, "Hours before the bonus decays")
+            isAutosaveEnabled(:boolean, "Is autosave enabled?")
 
             shortSummary(:string, "Short summary", required: true)
 
@@ -370,7 +442,10 @@ defmodule CadetWeb.AssessmentsController do
             id(:integer, "The assessment ID", required: true)
             title(:string, "The title of the assessment", required: true)
 
-            config(Schema.ref(:AssessmentConfig), "The assessment config", required: true)
+            courseId(:integer, "The course ID", required: true)
+            type(:string, "The type of the assessment", required: true)
+            isMinigame(:boolean, "Is it a minigame?")
+            isAutosaveEnabled(:boolean, "Is autosave enabled?")
 
             number(
               :string,
@@ -422,10 +497,11 @@ defmodule CadetWeb.AssessmentsController do
             solution(:integer, "Solution to a mcq question if it belongs to path assessment")
 
             answer(
-              # Note: this is technically an invalid type in Swagger/OpenAPI 2.0,
-              # but represents that a string or integer could be returned.
-              :string_or_integer,
-              "Previous answer for this question (string/int) depending on question type",
+              %PhoenixSwagger.Schema{
+                description:
+                  "Previous answer for this question (string/int) depending on question type"
+              },
+              "",
               required: true
             )
 
@@ -580,9 +656,12 @@ defmodule CadetWeb.AssessmentsController do
       ContestEntries:
         swagger_schema do
           properties do
+            submission_id(:integer, "The submission ID", required: true)
             student_name(:string, "Name of the student", required: true)
+            student_username(:string, "Username of the student", required: true)
             answer(:string, "The code that the student submitted", required: true)
-            final_score(:float, "The score that the student obtained", required: true)
+            rank(:integer, "Rank of the entry", required: true)
+            final_score(:number, "The score that the student obtained", required: true)
           end
         end,
 

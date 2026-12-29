@@ -159,7 +159,11 @@ defmodule CadetWeb.VersionsController do
       VersionSaveRequest:
         swagger_schema do
           properties do
-            content(:string_or_integer, "Version of the answer depending on question type",
+            content(
+              %PhoenixSwagger.Schema{
+                description: "Version of the answer depending on question type"
+              },
+              "",
               required: true
             )
           end
@@ -168,7 +172,7 @@ defmodule CadetWeb.VersionsController do
   end
 
   swagger_path :index do
-    get("/assessments/question/{questionId}/versions/")
+    get("/courses/{course_id}/assessments/question/{questionId}/versions")
 
     summary("Get a list of version overviews for an answer")
 
@@ -177,6 +181,7 @@ defmodule CadetWeb.VersionsController do
     produces("application/json")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       questionId(:path, :integer, "question id", required: true)
     end
 
@@ -186,7 +191,7 @@ defmodule CadetWeb.VersionsController do
   end
 
   swagger_path :show do
-    get("/assessments/question/{questionId}/versions/{versionId}")
+    get("/courses/{course_id}/assessments/question/{questionId}/versions/{versionId}")
 
     summary("Get content of a version for an answer")
 
@@ -195,6 +200,7 @@ defmodule CadetWeb.VersionsController do
     produces("application/json")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       questionId(:path, :integer, "question id", required: true)
       versionId(:path, :integer, "version id", required: true)
     end
@@ -205,7 +211,7 @@ defmodule CadetWeb.VersionsController do
   end
 
   swagger_path :save do
-    post("/assessments/question/{questionId}/versions/save")
+    post("/courses/{course_id}/assessments/question/{questionId}/versions/save")
 
     summary("Submit an answer to a question and save it as a version")
 
@@ -219,6 +225,7 @@ defmodule CadetWeb.VersionsController do
     produces("application/json")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       questionId(:path, :integer, "question id", required: true)
       content(:body, Schema.ref(:VersionSaveRequest), "answer content", required: true)
     end
@@ -229,14 +236,28 @@ defmodule CadetWeb.VersionsController do
   end
 
   swagger_path :name do
-    put("/assessments/question/{questionId}/versions/{versionId}/name")
+    put("/courses/{course_id}/assessments/question/{questionId}/versions/{versionId}/name")
 
     summary("Name a version")
 
+    security([%{JWT: []}])
+    consumes("application/json")
+
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       questionId(:path, :integer, "question id", required: true)
       versionId(:path, :integer, "version id", required: true)
-      name(:body, :string, "new name", required: true)
+
+      body(
+        :body,
+        Schema.new do
+          properties do
+            name(:string, "New name of the version", required: true)
+          end
+        end,
+        "Request body",
+        required: true
+      )
     end
 
     response(200, "OK")

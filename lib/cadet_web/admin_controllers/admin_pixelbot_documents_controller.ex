@@ -1,5 +1,6 @@
 defmodule CadetWeb.AdminPixelbotDocumentsController do
   use CadetWeb, :controller
+  use PhoenixSwagger
   require Logger
 
   alias Cadet.Chatbot.{CourseDocuments, DocumentUploader, MetadataGenerator}
@@ -250,5 +251,230 @@ defmodule CadetWeb.AdminPixelbotDocumentsController do
 
   defp translate_changeset_errors(changeset) do
     Ecto.Changeset.traverse_errors(changeset, fn {msg, _opts} -> msg end)
+  end
+
+  swagger_path :index do
+    get("/courses/{course_id}/admin/pixelbot_documents")
+
+    summary("Get the categories and documents of the course")
+
+    security([%{JWT: []}])
+
+    produces("application/json")
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+    end
+
+    response(200, "OK")
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
+  end
+
+  swagger_path :upload do
+    post("/courses/{course_id}/admin/pixelbot_documents/upload")
+
+    summary("Upload files and suggest their metadata; nothing is saved")
+
+    security([%{JWT: []}])
+
+    consumes("multipart/form-data")
+    produces("application/json")
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+      files(:formData, :file, "The files to upload", required: true)
+    end
+
+    response(200, "OK")
+    response(400, "Missing or invalid parameter(s)")
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
+  end
+
+  swagger_path :save do
+    put("/courses/{course_id}/admin/pixelbot_documents")
+
+    summary("Create new documents and update existing ones")
+
+    security([%{JWT: []}])
+
+    consumes("application/json")
+    produces("application/json")
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+
+      body(
+        :body,
+        Schema.new do
+          properties do
+            entries(:array, "Documents; those without an id are created",
+              required: true,
+              items: %{type: :object}
+            )
+          end
+        end,
+        "Request body",
+        required: true
+      )
+    end
+
+    response(200, "OK")
+    response(400, "Missing or invalid parameter(s)")
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
+  end
+
+  swagger_path :rename do
+    put("/courses/{course_id}/admin/pixelbot_documents/{document_id}/rename")
+
+    summary("Rename a document")
+
+    security([%{JWT: []}])
+
+    consumes("application/json")
+    produces("application/json")
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+      document_id(:path, :integer, "Document ID", required: true)
+
+      body(
+        :body,
+        Schema.new do
+          properties do
+            filename(:string, "New file name", required: true)
+          end
+        end,
+        "Request body",
+        required: true
+      )
+    end
+
+    response(200, "OK")
+    response(400, "Missing or invalid parameter(s)")
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
+    response(404, "Document not found")
+  end
+
+  swagger_path :delete do
+    PhoenixSwagger.Path.delete("/courses/{course_id}/admin/pixelbot_documents/{document_id}")
+
+    summary("Delete a document")
+
+    security([%{JWT: []}])
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+      document_id(:path, :integer, "Document ID", required: true)
+    end
+
+    response(204, "Success")
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
+    response(404, "Document not found")
+  end
+
+  swagger_path :preview_map do
+    get("/courses/{course_id}/admin/pixelbot_documents/map_preview")
+
+    summary("Preview the map of the released documents")
+
+    security([%{JWT: []}])
+
+    produces("application/json")
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+    end
+
+    response(200, "OK")
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
+  end
+
+  swagger_path :create_category do
+    post("/courses/{course_id}/admin/pixelbot_categories")
+
+    summary("Create a category")
+
+    security([%{JWT: []}])
+
+    consumes("application/json")
+    produces("application/json")
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+
+      body(
+        :body,
+        Schema.new do
+          properties do
+            name(:string, "Name of the category", required: true)
+          end
+        end,
+        "Request body",
+        required: true
+      )
+    end
+
+    response(200, "OK")
+    response(400, "Missing or invalid parameter(s)")
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
+  end
+
+  swagger_path :rename_category do
+    put("/courses/{course_id}/admin/pixelbot_categories/{category_id}")
+
+    summary("Rename a category")
+
+    security([%{JWT: []}])
+
+    consumes("application/json")
+    produces("application/json")
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+      category_id(:path, :integer, "Category ID", required: true)
+
+      body(
+        :body,
+        Schema.new do
+          properties do
+            name(:string, "Name of the category", required: true)
+          end
+        end,
+        "Request body",
+        required: true
+      )
+    end
+
+    response(200, "OK")
+    response(400, "Missing or invalid parameter(s)")
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
+    response(404, "Category not found")
+  end
+
+  swagger_path :delete_category do
+    PhoenixSwagger.Path.delete("/courses/{course_id}/admin/pixelbot_categories/{category_id}")
+
+    summary("Delete a category")
+
+    security([%{JWT: []}])
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+      category_id(:path, :integer, "Category ID", required: true)
+    end
+
+    response(204, "Success")
+    response(400, "Missing or invalid parameter(s)")
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
+    response(404, "Category not found")
   end
 end

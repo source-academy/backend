@@ -81,6 +81,7 @@ defmodule CadetWeb.AdminAssetsController do
     summary("Get a list of all assets in a folder")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       folderName(:path, :string, "Folder name", required: true)
     end
 
@@ -99,6 +100,7 @@ defmodule CadetWeb.AdminAssetsController do
     summary("Delete a file from an asset folder")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       folderName(:path, :string, "Folder name", required: true)
 
       fileName(:path, :string, "File path in folder, which may contain subfolders",
@@ -120,6 +122,7 @@ defmodule CadetWeb.AdminAssetsController do
     summary("Upload a file to an asset folder")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       folderName(:path, :string, "Folder name", required: true)
 
       fileName(:path, :string, "File path in folder, which may contain subfolders",

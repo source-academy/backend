@@ -101,44 +101,51 @@ defmodule CadetWeb.CoursesController do
     consumes("application/json")
 
     parameters do
-      course_name(:body, :string, "Course name", required: true)
-      course_short_name(:body, :string, "Course module code", required: true)
-      viewable(:body, :boolean, "Course viewability", required: true)
-      enable_game(:body, :boolean, "Enable game", required: true)
-      enable_achievements(:body, :boolean, "Enable achievements", required: true)
-      enable_overall_leaderboard(:body, :boolean, "Enable overall leaderboard", required: true)
-      enable_contest_leaderboard(:body, :boolean, "Enable contest leaderboard", required: true)
-      top_leaderboard_display(:body, :number, "Top leaderboard display", required: true)
+      body(
+        :body,
+        Schema.new do
+          properties do
+            courseName(:string, "Course name", required: true)
+            courseShortName(:string, "Course module code", required: true)
+            viewable(:boolean, "Course viewability", required: true)
+            enableGame(:boolean, "Enable game", required: true)
+            enableAchievements(:boolean, "Enable achievements", required: true)
+            enableOverallLeaderboard(:boolean, "Enable overall leaderboard", required: true)
+            enableContestLeaderboard(:boolean, "Enable contest leaderboard", required: true)
+            topLeaderboardDisplay(:integer, "Top leaderboard display", required: true)
 
-      top_contest_leaderboard_display(:body, :number, "Top contest leaderboard display",
+            topContestLeaderboardDisplay(:integer, "Top contest leaderboard display",
+              required: true
+            )
+
+            enableStories(:boolean, "Enable stories", required: true)
+            enableLlmGrading(:boolean, "Enable LLM grading")
+            enablePixelbot(:boolean, "Enable the Pixel chatbot")
+            llmApiKey(:string, "OpenAI API key for this course")
+            llmModel(:string, "LLM model for this course")
+            llmApiUrl(:string, "LLM API URL for this course")
+            llmCourseLevelPrompt(:string, "LLM course level prompt")
+            pixelbotRoutingPrompt(:string, "Routing prompt of Pixel")
+            pixelbotAnswerPrompt(:string, "Answer prompt of Pixel")
+            feedbackUrl(:string, "Feedback URL")
+            sourceChapter(:integer, "Default chapter")
+            sourceVariant(Schema.ref(:SourceVariant), "Default variant")
+            moduleHelpText(:string, "Module help text", required: true)
+
+            languageConfig(
+              :object,
+              "Languages and menu groups offered by the course (see Cadet.Courses.LanguageConfig), or null to offer everything"
+            )
+          end
+        end,
+        "Request body",
         required: true
       )
-
-      enable_stories(:body, :boolean, "Enable stories", required: true)
-      enable_llm_grading(:body, :boolean, "Enable LLM grading", required: false)
-      enable_pixelbot(:body, :boolean, "Enable the Pixel chatbot", required: false)
-      llm_api_key(:body, :string, "OpenAI API key for this course", required: false)
-      llm_model(:body, :string, "LLM model to be used for this course", required: false)
-      llm_api_url(:body, :string, "LLM API URL to be used for this course", required: false)
-
-      llm_course_level_prompt(
-        :body,
-        :string,
-        "LLM course level prompt to be used for this course",
-        required: false
-      )
-
-      source_chapter(:body, :number, "Default source chapter")
-
-      source_variant(
-        :body,
-        Schema.ref(:SourceVariant),
-        "Default source variant name (\"default\" if omitted)",
-        required: false
-      )
-
-      module_help_text(:body, :string, "Module help text", required: true)
     end
+
+    response(200, "OK")
+    response(400, "Missing or invalid parameter(s)")
+    response(403, "Forbidden")
   end
 
   swagger_path :index do
@@ -162,62 +169,67 @@ defmodule CadetWeb.CoursesController do
     %{
       Config:
         swagger_schema do
-          title("Course Configuration")
+          title("Course Configuration Response")
 
           properties do
-            course_name(:string, "Course name", required: true)
-            course_short_name(:string, "Course module code", required: true)
-            viewable(:boolean, "Course viewability", required: true)
-            enable_game(:boolean, "Enable game", required: true)
-            enable_achievements(:boolean, "Enable achievements", required: true)
-            enable_overall_leaderboard(:boolean, "Enable overall leaderboard", required: true)
-            enable_contest_leaderboard(:boolean, "Enable contest leaderboard", required: true)
-            top_leaderboard_display(:boolean, "Top leaderboard display", required: true)
+            config(Schema.ref(:ConfigDetails), "The course configuration", required: true)
+          end
+        end,
+      ConfigDetails:
+        swagger_schema do
+          title("Course Configuration Details")
 
-            top_contest_leaderboard_display(:boolean, "Top contest leaderboard display",
+          properties do
+            courseName(:string, "Course name", required: true)
+            courseShortName(:string, "Course module code", required: true)
+            viewable(:boolean, "Course viewability", required: true)
+            enableGame(:boolean, "Enable game", required: true)
+            enableAchievements(:boolean, "Enable achievements", required: true)
+            enableOverallLeaderboard(:boolean, "Enable overall leaderboard", required: true)
+            enableContestLeaderboard(:boolean, "Enable contest leaderboard", required: true)
+            topLeaderboardDisplay(:integer, "Top leaderboard display", required: true)
+
+            topContestLeaderboardDisplay(:integer, "Top contest leaderboard display",
               required: true
             )
 
-            enable_stories(:boolean, "Enable stories", required: true)
-            enable_llm_grading(:boolean, "Enable LLM grading", required: false)
-            enable_pixelbot(:boolean, "Enable the Pixel chatbot", required: false)
-            llm_api_key(:string, "OpenAI API key for this course", required: false)
-            llm_model(:string, "LLM model to be used for this course", required: false)
-            llm_api_url(:string, "LLM API URL to be used for this course", required: false)
+            enableStories(:boolean, "Enable stories", required: true)
+            sourceChapter(:integer, "Default chapter", required: true)
+            sourceVariant(Schema.ref(:SourceVariant), "Default variant", required: true)
+            moduleHelpText(:string, "Module help text")
 
-            llm_course_level_prompt(:string, "LLM course level prompt to be used for this course",
-              required: false
+            languageConfig(
+              :object,
+              "Languages and menu groups of the course; null offers everything"
             )
 
-            source_chapter(:integer, "Source Chapter number from 1 to 20", required: true)
-            source_variant(Schema.ref(:SourceVariant), "Source Variant name", required: true)
-            module_help_text(:string, "Module help text", required: true)
-            assessment_types(:list, "Assessment Types", required: true)
+            assetsPrefix(:string, "Assets prefix, used by the game")
+            enableLlmGrading(:boolean, "Enable LLM grading")
+            enablePixelbot(:boolean, "Enable the Pixel chatbot")
+            llmModel(:string, "LLM model used for this course")
+            llmApiUrl(:string, "LLM API URL used for this course")
+            llmCourseLevelPrompt(:string, "LLM course level prompt")
+            pixelbotRoutingPrompt(:string, "Routing prompt of Pixel")
+            pixelbotAnswerPrompt(:string, "Answer prompt of Pixel")
+            feedbackUrl(:string, "Feedback URL")
+            assessmentTypes(Schema.array(:AssessmentConfiguration), "Assessment configurations")
           end
-
-          example(%{
-            course_name: "Programming Methodology",
-            course_short_name: "CS1101S",
-            viewable: true,
-            enable_game: true,
-            enable_achievements: true,
-            enable_overall_leaderboard: true,
-            enable_contest_leaderboard: true,
-            top_leaderboard_display: 100,
-            top_contest_leaderboard_display: 10,
-            enable_stories: false,
-            enable_llm_grading: false,
-            enable_pixelbot: false,
-            llm_api_key: "sk-1234567890",
-            llm_model: "gpt-4",
-            llm_api_url: "https://api.openai.com/v1/chat/completions",
-            llm_course_level_prompt:
-              "You are a helpful teaching assistant for an introductory programming course",
-            source_chapter: 1,
-            source_variant: "default",
-            module_help_text: "Help text",
-            assessment_types: ["Missions", "Quests", "Paths", "Contests", "Others"]
-          })
+        end,
+      AssessmentConfiguration:
+        swagger_schema do
+          properties do
+            assessmentConfigId(:integer, "ID", required: true)
+            type(:string, "Name of the type", required: true)
+            displayInDashboard(:boolean, "Shown in the grading summary")
+            isMinigame(:boolean, "Is a minigame")
+            isManuallyGraded(:boolean, "Is graded by staff")
+            hasVotingFeatures(:boolean, "Has voting features")
+            hasTokenCounter(:boolean, "Has a token counter")
+            earlySubmissionXp(:integer, "XP bonus for early submission")
+            hoursBeforeEarlyXpDecay(:integer, "Hours before the bonus decays")
+            isGradingAutoPublished(:boolean, "Grading is published automatically")
+            isAutosaveEnabled(:boolean, "Autosave is enabled")
+          end
         end,
       SourceVariant:
         swagger_schema do

@@ -240,6 +240,8 @@ defmodule CadetWeb.AdminGradingController do
     produces("application/json")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+
       group(
         :query,
         :boolean,
@@ -259,6 +261,7 @@ defmodule CadetWeb.AdminGradingController do
     security([%{JWT: []}])
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       submissionId(:path, :integer, "submission id", required: true)
     end
 
@@ -274,6 +277,7 @@ defmodule CadetWeb.AdminGradingController do
     security([%{JWT: []}])
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       submissionId(:path, :integer, "submission id", required: true)
     end
 
@@ -289,6 +293,7 @@ defmodule CadetWeb.AdminGradingController do
     security([%{JWT: []}])
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       submissionId(:path, :integer, "submission id", required: true)
       questionId(:path, :integer, "question id", required: true)
     end
@@ -309,6 +314,7 @@ defmodule CadetWeb.AdminGradingController do
     produces("application/json")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       submissionId(:path, :integer, "submission id", required: true)
     end
 
@@ -329,6 +335,7 @@ defmodule CadetWeb.AdminGradingController do
     produces("application/json")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       submissionId(:path, :integer, "submission id", required: true)
       questionId(:path, :integer, "question id", required: true)
       grading(:body, Schema.ref(:Grading), "adjustments for a question", required: true)
@@ -349,8 +356,100 @@ defmodule CadetWeb.AdminGradingController do
 
     produces("application/json")
 
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+    end
+
     response(200, "OK", Schema.array(:GradingSummary))
     response(400, "Invalid or missing parameter(s) or submission and/or question not found")
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
+  end
+
+  swagger_path :index_all_submissions do
+    get("/courses/{course_id}/admin/grading/all_submissions")
+
+    summary("Get all submissions of the course")
+
+    security([%{JWT: []}])
+
+    produces("application/json")
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+    end
+
+    response(200, "OK", Schema.ref(:Submissions))
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
+  end
+
+  swagger_path :publish_grades do
+    post("/courses/{course_id}/admin/grading/{submissionId}/publish_grades")
+
+    summary("Publish the grading of a submission")
+
+    security([%{JWT: []}])
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+      submissionId(:path, :integer, "submission id", required: true)
+    end
+
+    response(200, "OK")
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
+    response(404, "Submission not found")
+  end
+
+  swagger_path :unpublish_grades do
+    post("/courses/{course_id}/admin/grading/{submissionId}/unpublish_grades")
+
+    summary("Unpublish the grading of a submission")
+
+    security([%{JWT: []}])
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+      submissionId(:path, :integer, "submission id", required: true)
+    end
+
+    response(200, "OK")
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
+    response(404, "Submission not found")
+  end
+
+  swagger_path :publish_all_grades do
+    post("/courses/{course_id}/admin/grading/{assessmentid}/publish_all_grades")
+
+    summary("Publish the grading of all graded submissions of an assessment")
+
+    security([%{JWT: []}])
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+      assessmentid(:path, :integer, "assessment id", required: true)
+    end
+
+    response(200, "OK")
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
+  end
+
+  swagger_path :unpublish_all_grades do
+    post("/courses/{course_id}/admin/grading/{assessmentid}/unpublish_all_grades")
+
+    summary("Unpublish the grading of all graded submissions of an assessment")
+
+    security([%{JWT: []}])
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+      assessmentid(:path, :integer, "assessment id", required: true)
+    end
+
+    response(200, "OK")
     response(401, "Unauthorised")
     response(403, "Forbidden")
   end
