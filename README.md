@@ -1,9 +1,9 @@
-# Cadet
+# Source Academy backend
 
 [![Coverage Status](https://coveralls.io/repos/github/source-academy/backend/badge.svg?branch=main)](https://coveralls.io/github/source-academy/backend?branch=main)
 [![License](https://img.shields.io/github/license/source-academy/backend)](https://github.com/source-academy/backend/blob/main/LICENSE)
 
-Cadet is the web application powering Source Academy.
+This is the backend of [Source Academy](https://sourceacademy.org): the web application behind the frontend. Its code is called Cadet, for historical reasons.
 
 - `main` is the main development branch, and may be broken, buggy, unstable, etc. It may not work with the frontend, if there are frontend changes that have not yet been merged.
 - `stable` is the stable branch and should work with the stable branch of the frontend. Note that `stable` may not have stable history!
