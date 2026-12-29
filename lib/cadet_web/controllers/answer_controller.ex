@@ -111,7 +111,7 @@ defmodule CadetWeb.AnswerController do
   swagger_path :check_last_modified do
     post("/courses/{course_id}/assessments/question/{questionId}/answerLastModified")
 
-    summary("Check whether an answer was modified after a given time")
+    summary("Check whether the time an answer was last modified differs from the given one")
 
     security([%{JWT: []}])
 
@@ -126,7 +126,9 @@ defmodule CadetWeb.AnswerController do
         :body,
         Schema.new do
           properties do
-            lastModifiedAt(:string, "The time to compare with",
+            lastModifiedAt(
+              :string,
+              "The lastModifiedAt that the client has, exactly as it was sent",
               required: true,
               format: "date-time"
             )
@@ -149,7 +151,9 @@ defmodule CadetWeb.AnswerController do
       LastModified:
         swagger_schema do
           properties do
-            lastModified(:boolean, "Whether it was modified after the given time", required: true)
+            lastModified(:boolean, "Whether the stored time differs from the given one",
+              required: true
+            )
           end
         end,
       Answer:

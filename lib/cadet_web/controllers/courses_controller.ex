@@ -134,7 +134,8 @@ defmodule CadetWeb.CoursesController do
 
             languageConfig(
               :object,
-              "Languages and menu groups offered by the course (see Cadet.Courses.LanguageConfig), or null to offer everything"
+              "Languages and menu groups offered by the course (see Cadet.Courses.LanguageConfig); if null or left out, none are offered",
+              "x-nullable": true
             )
           end
         end,
@@ -200,7 +201,8 @@ defmodule CadetWeb.CoursesController do
 
             languageConfig(
               :object,
-              "Languages and menu groups of the course; null offers everything"
+              "Languages and menu groups of the course; null offers everything",
+              "x-nullable": true
             )
 
             assetsPrefix(:string, "Assets prefix, used by the game")

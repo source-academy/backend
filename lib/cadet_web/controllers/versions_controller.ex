@@ -149,7 +149,7 @@ defmodule CadetWeb.VersionsController do
         swagger_schema do
           properties do
             id(:integer, "Version ID", required: true)
-            name(:string, "Name of the version")
+            name(:string, "Name of the version; null until it is named", "x-nullable": true)
             inserted_at(:string, "Created at", format: "date-time")
             updated_at(:string, "Updated at", format: "date-time")
           end
@@ -158,7 +158,7 @@ defmodule CadetWeb.VersionsController do
         swagger_schema do
           properties do
             id(:integer, "Version ID", required: true)
-            name(:string, "Name of the version")
+            name(:string, "Name of the version; null until it is named", "x-nullable": true)
             inserted_at(:string, "Created at", format: "date-time")
             updated_at(:string, "Updated at", format: "date-time")
             answer_id(:integer, "Answer ID", required: true)

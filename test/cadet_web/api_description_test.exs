@@ -19,9 +19,11 @@ defmodule CadetWeb.ApiDescriptionTest do
   defp controllers, do: routes() |> Enum.map(& &1.plug) |> Enum.uniq()
 
   # The path as the description writes it, without the names of the parameters
+  # A route starts with the base path, /v2, which the description leaves out
+  defp normalise_route(path), do: path |> String.replace_prefix("/v2", "") |> normalise()
+
   defp normalise(path) do
     path
-    |> String.replace_prefix("/v2", "")
     |> String.replace(~r/[:*]\w+|\{\w+\}/, "{}")
     |> case do
       "" -> "/"
@@ -59,7 +61,7 @@ defmodule CadetWeb.ApiDescriptionTest do
       for route <- routes(),
           verb = to_string(route.verb),
           not Map.has_key?(@undocumented, {verb, route.path}),
-          not MapSet.member?(described, {verb, normalise(route.path)}),
+          not MapSet.member?(described, {verb, normalise_route(route.path)}),
           do: "#{verb} #{route.path}"
 
     assert missing == []
@@ -72,7 +74,7 @@ defmodule CadetWeb.ApiDescriptionTest do
   end
 
   test "nothing is described that is not a route" do
-    routed = MapSet.new(routes(), &{to_string(&1.verb), normalise(&1.path)})
+    routed = MapSet.new(routes(), &{to_string(&1.verb), normalise_route(&1.path)})
 
     unrouted =
       for controller <- controllers(),
@@ -129,7 +131,9 @@ defmodule CadetWeb.ApiDescriptionTest do
   defp structured?(_), do: false
 
   defp definitions_by_controller do
-    for controller <- controllers(), function_exported?(controller, :swagger_definitions, 0) do
+    for controller <- controllers(),
+        Code.ensure_loaded!(controller),
+        function_exported?(controller, :swagger_definitions, 0) do
       PhoenixSwagger.to_json(controller.swagger_definitions())
     end
   end

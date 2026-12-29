@@ -287,7 +287,8 @@ defmodule CadetWeb.UserController do
 
             assessmentConfigurations(
               Schema.array(:AssessmentConfiguration),
-              "assessment configurations of the latest viewed course"
+              "assessment configurations of the latest viewed course",
+              "x-nullable": true
             )
           end
         end,
@@ -318,7 +319,8 @@ defmodule CadetWeb.UserController do
 
             assessmentConfigurations(
               Schema.array(:AssessmentConfiguration),
-              "assessment configurations of the latest viewed course"
+              "assessment configurations of the latest viewed course",
+              "x-nullable": true
             )
           end
         end,
@@ -419,7 +421,8 @@ defmodule CadetWeb.UserController do
 
             languageConfig(
               :object,
-              "Languages and menu groups of the course; null offers everything"
+              "Languages and menu groups of the course; null offers everything",
+              "x-nullable": true
             )
 
             assetsPrefix(:string, "Assets prefix, used by the game")

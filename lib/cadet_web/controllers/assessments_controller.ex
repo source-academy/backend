@@ -484,7 +484,11 @@ defmodule CadetWeb.AssessmentsController do
           properties do
             id(:integer, "The question ID", required: true)
             blocking(:boolean, "Must it be passed before the next question?")
-            lastModifiedAt(:string, "When the answer was last modified", format: "date-time")
+
+            lastModifiedAt(:string, "When the answer was last modified; null if unanswered",
+              format: "date-time",
+              "x-nullable": true
+            )
 
             contestEntries(
               :array,
@@ -602,7 +606,7 @@ defmodule CadetWeb.AssessmentsController do
         swagger_schema do
           properties do
             chapter(:integer)
-            variant(:string)
+            variant(:string, "Variant", "x-nullable": true)
             execTimeMs(:integer)
             languageOptions(:object)
             runtime(:string)
