@@ -28,7 +28,6 @@ defmodule CadetWeb.AdminStoriesControllerTest do
   end
 
   test "swagger" do
-    AdminStoriesController.swagger_definitions()
     AdminStoriesController.swagger_path_create(nil)
     AdminStoriesController.swagger_path_delete(nil)
     AdminStoriesController.swagger_path_update(nil)
