@@ -3,7 +3,6 @@ on:
   push:
     branches:
       - stable
-      - master
       - main
       - deploy
       - deploy-stg
@@ -78,7 +77,7 @@ jobs:
         with:
           tag_name: latest-${{ env.GITHUB_REF_SLUG }}
           target_commitish: ${{ github.sha }}
-          prerelease: ${{ env.GITHUB_REF_SLUG == 'master' || env.GITHUB_REF_SLUG == 'main' }}
+          prerelease: ${{ env.GITHUB_REF_SLUG == 'main' }}
           name: Latest commit on ${{ env.GITHUB_REF_SLUG }}
           body: Built from ${{ github.sha }}.
           fail_on_unmatched_files: true
