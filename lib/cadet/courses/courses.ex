@@ -28,7 +28,14 @@ defmodule Cadet.Courses do
   """
   @dialyzer {:nowarn_function, create_course_config: 2}
   def create_course_config(params, user) do
-    params = Map.put_new(params, :language_config, LanguageConfig.empty())
+    # Not `put_new`: a null in the request would leave the course unconfigured, offering everything.
+    params =
+      Map.update(
+        params,
+        :language_config,
+        LanguageConfig.empty(),
+        &if(is_nil(&1), do: LanguageConfig.empty(), else: &1)
+      )
 
     Logger.info("Creating new course configuration for user #{user.id}")
 

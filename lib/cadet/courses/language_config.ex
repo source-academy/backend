@@ -45,7 +45,7 @@ defmodule Cadet.Courses.LanguageConfig do
   @spec validate(map()) :: :ok | {:error, String.t()}
   def validate(config) do
     with :ok <- check_keys(config, ~w(version languages groups), "the configuration"),
-         :ok <- check(config["version"] == @version, "version must be #{@version}"),
+         :ok <- check(config["version"] === @version, "version must be #{@version}"),
          :ok <- check_list(config["languages"], 0..@max_languages, "languages"),
          :ok <- check_each(config["languages"], &validate_language/1),
          :ok <- check_unique(config["languages"], "id", "language ids"),
@@ -140,9 +140,11 @@ defmodule Cadet.Courses.LanguageConfig do
   end
 
   defp check_name(name) do
+    # PostgreSQL cannot store a NUL character in jsonb.
     check(
-      is_binary(name) and String.trim(name) != "" and String.length(name) <= @max_name_length,
-      "names must be 1 to #{@max_name_length} characters"
+      is_binary(name) and String.trim(name) != "" and String.length(name) <= @max_name_length and
+        not String.contains?(name, <<0>>),
+      "names must be 1 to #{@max_name_length} characters, without NUL"
     )
   end
 end

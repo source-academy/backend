@@ -52,6 +52,7 @@ defmodule Cadet.Courses.LanguageConfigTest do
 
   test "rejects another version" do
     assert_invalid(%{@config | "version" => 2}, "version")
+    assert_invalid(%{@config | "version" => 1.0}, "version")
   end
 
   test "rejects a group without languages and a language without evaluators" do
@@ -72,6 +73,7 @@ defmodule Cadet.Courses.LanguageConfigTest do
     assert_invalid(with_group(%{"id" => "a b"}), "ids")
     assert_invalid(with_language(%{"id" => String.duplicate("a", 65)}), "ids")
     assert_invalid(with_group(%{"name" => "  "}), "names")
+    assert_invalid(with_language(%{"name" => "A\0B"}), "without NUL")
     assert_invalid(with_language(%{"name" => String.duplicate("a", 101)}), "names")
   end
 

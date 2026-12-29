@@ -227,6 +227,34 @@ defmodule CadetWeb.CoursesControllerTest do
     end
 
     @tag authenticate: :admin
+    test "a null language configuration or chapter gets the default, a false chapter does not", %{
+      conn: conn
+    } do
+      params = %{
+        "course_name" => "Null values",
+        "viewable" => "true",
+        "enable_game" => "true",
+        "enable_achievements" => "true",
+        "enable_overall_leaderboard" => "true",
+        "enable_contest_leaderboard" => "true",
+        "top_leaderboard_display" => "100",
+        "top_contest_leaderboard_display" => "10",
+        "enable_stories" => "false",
+        "source_chapter" => nil,
+        "language_config" => nil
+      }
+
+      conn |> post(build_url_create(), params) |> response(200)
+
+      course = Repo.get_by!(Course, course_name: "Null values")
+      assert course.language_config == Cadet.Courses.LanguageConfig.empty()
+      assert course.source_chapter == 1
+
+      false_chapter = %{params | "course_name" => "False chapter", "source_chapter" => false}
+      conn |> post(build_url_create(), false_chapter) |> response(400)
+    end
+
+    @tag authenticate: :admin
     test "succeeds without a variant, as the frontend form sends it", %{conn: conn} do
       params = %{
         "course_name" => "No variant",

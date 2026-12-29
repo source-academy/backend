@@ -88,7 +88,7 @@ defmodule CadetWeb.CoursesController do
   # columns for the default language are not nullable.
   defp put_default_language(params) do
     params
-    |> Map.update(:source_chapter, 1, &(&1 || 1))
+    |> Map.update(:source_chapter, 1, &if(is_nil(&1), do: 1, else: &1))
     |> Map.update(:source_variant, "default", &if(&1 in [nil, ""], do: "default", else: &1))
   end
 
