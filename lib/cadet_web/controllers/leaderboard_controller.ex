@@ -29,6 +29,10 @@ defmodule CadetWeb.LeaderboardController do
 
     produces("application/json")
 
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+    end
+
     response(200, "OK", Schema.ref(:XPLeaderboardUsers))
     response(401, "Unauthorised")
   end
@@ -43,6 +47,7 @@ defmodule CadetWeb.LeaderboardController do
     produces("application/json")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       offset(:query, :integer, "Pagination offset", required: false, default: 0)
       page_size(:query, :integer, "Number of users per page", required: false, default: 25)
     end

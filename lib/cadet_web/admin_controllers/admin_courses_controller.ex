@@ -108,25 +108,42 @@ defmodule CadetWeb.AdminCoursesController do
 
     parameters do
       course_id(:path, :integer, "Course ID", required: true)
-      course_name(:body, :string, "Course name")
-      course_short_name(:body, :string, "Course module code")
-      viewable(:body, :boolean, "Course viewability")
-      enable_game(:body, :boolean, "Enable game")
-      enable_achievements(:body, :boolean, "Enable achievements")
-      enable_overall_leaderboard(:body, :boolean, "Enable overall leaderboard")
-      enable_contest_leaderboard(:body, :boolean, "Enable contest leaderboard")
-      top_leaderboard_display(:body, :integer, "Top Leaderboard Display")
-      top_contest_leaderboard_display(:body, :integer, "Top Contest Leaderboard Display")
-      enable_stories(:body, :boolean, "Enable stories")
-      enable_llm_grading(:body, :boolean, "Enable LLM grading")
-      llm_api_key(:body, :string, "OpenAI API key for this course")
-      sublanguage(:body, Schema.ref(:AdminSublanguage), "sublanguage object")
-      module_help_text(:body, :string, "Module help text")
 
-      languageConfig(
+      body(
         :body,
-        :object,
-        "Languages and menu groups offered by the course (see Cadet.Courses.LanguageConfig), or null to offer everything"
+        Schema.new do
+          properties do
+            courseName(:string, "Course name")
+            courseShortName(:string, "Course module code")
+            viewable(:boolean, "Course viewability")
+            enableGame(:boolean, "Enable game")
+            enableAchievements(:boolean, "Enable achievements")
+            enableOverallLeaderboard(:boolean, "Enable overall leaderboard")
+            enableContestLeaderboard(:boolean, "Enable contest leaderboard")
+            topLeaderboardDisplay(:integer, "Top leaderboard display")
+            topContestLeaderboardDisplay(:integer, "Top contest leaderboard display")
+            enableStories(:boolean, "Enable stories")
+            enableLlmGrading(:boolean, "Enable LLM grading")
+            enablePixelbot(:boolean, "Enable the Pixel chatbot")
+            llmApiKey(:string, "OpenAI API key for this course")
+            llmModel(:string, "LLM model for this course")
+            llmApiUrl(:string, "LLM API URL for this course")
+            llmCourseLevelPrompt(:string, "LLM course level prompt")
+            pixelbotRoutingPrompt(:string, "Routing prompt of Pixel")
+            pixelbotAnswerPrompt(:string, "Answer prompt of Pixel")
+            feedbackUrl(:string, "Feedback URL")
+            sourceChapter(:integer, "Default chapter")
+            sourceVariant(Schema.ref(:SourceVariant), "Default variant")
+            moduleHelpText(:string, "Module help text")
+
+            languageConfig(
+              :object,
+              "Languages and menu groups offered by the course (see Cadet.Courses.LanguageConfig), or null to offer everything"
+            )
+          end
+        end,
+        "Request body",
+        required: true
       )
     end
 
@@ -146,7 +163,20 @@ defmodule CadetWeb.AdminCoursesController do
 
     parameters do
       course_id(:path, :integer, "Course ID", required: true)
-      assessment_configs(:body, :list, "Assessment Configs")
+
+      body(
+        :body,
+        Schema.new do
+          properties do
+            assessmentConfigs(:array, "Assessment configurations, in their order",
+              required: true,
+              items: %{type: :object}
+            )
+          end
+        end,
+        "Request body",
+        required: true
+      )
     end
 
     response(200, "OK")
@@ -154,27 +184,41 @@ defmodule CadetWeb.AdminCoursesController do
     response(403, "Forbidden")
   end
 
-  def swagger_definitions do
-    %{
-      AdminSublanguage:
-        swagger_schema do
-          title("AdminSublanguage")
+  swagger_path :get_assessment_configs do
+    get("/courses/{course_id}/admin/config/assessment_configs")
 
-          properties do
-            chapter(:integer, "Chapter number from 1 to 20",
-              required: true,
-              minimum: 1,
-              maximum: 20
-            )
+    summary("Get the assessment configurations of the course")
 
-            variant(Schema.ref(:SourceVariant), "Variant name", required: true)
-          end
+    security([%{JWT: []}])
 
-          example(%{
-            chapter: 2,
-            variant: "lazy"
-          })
-        end
-    }
+    produces("application/json")
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+    end
+
+    response(200, "OK", Schema.array(:AssessmentConfiguration))
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
+  end
+
+  swagger_path :delete_assessment_config do
+    PhoenixSwagger.Path.delete(
+      "/courses/{course_id}/admin/config/assessment_config/{assessment_config_id}"
+    )
+
+    summary("Delete an assessment configuration")
+
+    security([%{JWT: []}])
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+      assessment_config_id(:path, :integer, "Assessment configuration ID", required: true)
+    end
+
+    response(200, "OK")
+    response(400, "Missing or invalid parameter(s)")
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
   end
 end

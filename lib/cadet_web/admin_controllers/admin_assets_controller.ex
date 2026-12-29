@@ -55,6 +55,7 @@ defmodule CadetWeb.AdminAssetsController do
       Asset:
         swagger_schema do
           title("Asset")
+          type(:string)
           description("A path to an asset")
           example("assets/hello.png")
         end,
@@ -81,6 +82,7 @@ defmodule CadetWeb.AdminAssetsController do
     summary("Get a list of all assets in a folder")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       folderName(:path, :string, "Folder name", required: true)
     end
 
@@ -99,6 +101,7 @@ defmodule CadetWeb.AdminAssetsController do
     summary("Delete a file from an asset folder")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       folderName(:path, :string, "Folder name", required: true)
 
       fileName(:path, :string, "File path in folder, which may contain subfolders",
@@ -119,7 +122,11 @@ defmodule CadetWeb.AdminAssetsController do
 
     summary("Upload a file to an asset folder")
 
+    consumes("multipart/form-data")
+
     parameters do
+      upload(:formData, :file, "The file to upload", required: true)
+      course_id(:path, :integer, "Course ID", required: true)
       folderName(:path, :string, "Folder name", required: true)
 
       fileName(:path, :string, "File path in folder, which may contain subfolders",

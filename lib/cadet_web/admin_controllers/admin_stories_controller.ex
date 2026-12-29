@@ -59,7 +59,24 @@ defmodule CadetWeb.AdminStoriesController do
 
     security([%{JWT: []}])
 
-    response(200, "OK", :Story)
+    consumes("application/json")
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+
+      body(
+        :body,
+        Schema.new do
+          properties do
+            story(Schema.ref(:Story), "The story", required: true)
+          end
+        end,
+        "Request body",
+        required: true
+      )
+    end
+
+    response(200, "OK")
     response(400, "Bad request")
     response(403, "User not allowed to manage stories")
   end
@@ -70,6 +87,7 @@ defmodule CadetWeb.AdminStoriesController do
     summary("Delete a story from database by id")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       storyId(:path, :integer, "Story Id", required: true)
     end
 
@@ -86,33 +104,27 @@ defmodule CadetWeb.AdminStoriesController do
     summary("Update details regarding a story")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       storyId(:path, :integer, "Story Id", required: true)
+
+      body(
+        :body,
+        Schema.new do
+          properties do
+            story(:object, "The fields of the story to change", required: true)
+          end
+        end,
+        "Request body",
+        required: true
+      )
     end
 
     security([%{JWT: []}])
 
-    produces("application/json")
+    consumes("application/json")
 
-    response(200, "OK", :Story)
+    response(200, "OK")
     response(403, "User not allowed to manage stories or stories from another course")
     response(404, "Story not found")
-  end
-
-  @spec swagger_definitions :: %{Story: any}
-  def swagger_definitions do
-    %{
-      Story:
-        swagger_schema do
-          properties do
-            filenames(schema_array(:string), "Filenames of txt files", required: true)
-            title(:string, "Title shown in Chapter Select Screen", required: true)
-            imageUrl(:string, "Path to image shown in Chapter Select Screen", required: false)
-            openAt(:string, "The opening date", format: "date-time", required: true)
-            closeAt(:string, "The closing date", format: "date-time", required: true)
-            isPublished(:boolean, "Whether or not is published", required: false)
-            course_id(:integer, "The id of the course that this story belongs to", required: true)
-          end
-        end
-    }
   end
 end
