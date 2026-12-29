@@ -166,7 +166,7 @@ defmodule Cadet.Test.Seeds do
 
       assessment_configs = [
         insert(:assessment_config, %{course: course1, order: 1, type: "mission"}),
-        insert(:assessment_config, %{course: course1, order: 2}),
+        insert(:assessment_config, %{course: course1, order: 2, type: "quest"}),
         insert(:assessment_config, %{
           course: course1,
           order: 3,
@@ -174,7 +174,7 @@ defmodule Cadet.Test.Seeds do
           is_manually_graded: false,
           type: "path"
         }),
-        insert(:assessment_config, %{course: course1, order: 4}),
+        insert(:assessment_config, %{course: course1, order: 4, type: "sidequest"}),
         insert(:assessment_config, %{
           course: course1,
           order: 5,
@@ -182,8 +182,7 @@ defmodule Cadet.Test.Seeds do
         })
       ]
 
-      # 1..5 |> Enum.map(&insert(:assessment_config, %{course: course1, order: &1}))
-
+      # Fixed types: the assessments are keyed by type, and two random names could be equal
       assessments =
         assessment_configs
         |> Enum.reduce(
