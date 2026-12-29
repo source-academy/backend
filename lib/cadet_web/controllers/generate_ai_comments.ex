@@ -243,7 +243,7 @@ defmodule CadetWeb.AICodeAnalysisController do
       {:ok, response} ->
         # Handle cases where API may or may not return usage field
         case response do
-          %{choices: [%{"message" => %{"content" => content}} | _]} ->
+          %{choices: [%{"message" => %{"content" => content}} | _]} when is_binary(content) ->
             filtered_comments = AIComments.split_comments(content)
 
             save_comment(

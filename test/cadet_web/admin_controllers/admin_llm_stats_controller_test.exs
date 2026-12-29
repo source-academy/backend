@@ -225,6 +225,25 @@ defmodule CadetWeb.AdminLLMStatsControllerTest do
       assert entry["rating"] == 5
       assert entry["body"] == "Very helpful"
     end
+
+    @tag authenticate: :staff
+    test "returns 400 when question_id query param is a list or object", %{conn: conn} do
+      %{assessment: assessment} = seed_feedback(conn)
+
+      list_conn =
+        get(conn, feedback_url(conn.assigns.course_id, assessment.id), %{
+          "question_id" => ["1"]
+        })
+
+      assert response(list_conn, 400) =~ "Invalid course_id, assessment_id, or question_id"
+
+      map_conn =
+        get(conn, feedback_url(conn.assigns.course_id, assessment.id), %{
+          "question_id" => %{"id" => "1"}
+        })
+
+      assert response(map_conn, 400) =~ "Invalid course_id, assessment_id, or question_id"
+    end
   end
 
   describe "POST /v2/courses/:course_id/admin/llm-stats/:assessment_id/feedback" do
@@ -286,6 +305,31 @@ defmodule CadetWeb.AdminLLMStatsControllerTest do
         |> json_response(400)
 
       assert resp == %{"error" => "Failed to submit feedback"}
+    end
+
+    @tag authenticate: :staff
+    test "returns 400 when question_id is a list or object", %{conn: conn} do
+      course_id = conn.assigns.course_id
+      course = Repo.get!(Course, course_id)
+      assessment = insert(:assessment, course: course)
+
+      list_conn =
+        post(conn, feedback_url(course_id, assessment.id), %{
+          "question_id" => [1],
+          "rating" => 4,
+          "body" => "Invalid list question_id"
+        })
+
+      assert response(list_conn, 400) =~ "Invalid course_id, assessment_id, or question_id"
+
+      map_conn =
+        post(conn, feedback_url(course_id, assessment.id), %{
+          "question_id" => %{"id" => 1},
+          "rating" => 4,
+          "body" => "Invalid map question_id"
+        })
+
+      assert response(map_conn, 400) =~ "Invalid course_id, assessment_id, or question_id"
     end
 
     @tag authenticate: :staff

@@ -177,6 +177,24 @@ defmodule CadetWeb.AICodeAnalysisControllerTest do
       assert reloaded_after_bad_json.selected_indices == [0]
       assert reloaded_after_bad_json.error == "Unexpected JSON shape"
       assert AIComments.get_latest_version(existing.id, 0).content == "Keep edit"
+
+      with_mock OpenAI,
+        chat_completion: fn _input, _overrides ->
+          {:ok, %{choices: [%{"message" => %{"content" => nil}}]}}
+        end do
+        conn =
+          conn
+          |> sign_in(admin_user.user)
+          |> post(build_url_generate_ai_comments(course_with_llm.id, answer.id))
+
+        assert response(conn, 502) =~ "Unexpected response format"
+      end
+
+      reloaded_after_null_content = Repo.get!(AIComment, existing.id)
+      assert reloaded_after_null_content.response == "Keep1|||Keep2"
+      assert reloaded_after_null_content.selected_indices == [0]
+      assert reloaded_after_null_content.error == "Unexpected JSON shape"
+      assert AIComments.get_latest_version(existing.id, 0).content == "Keep edit"
     end
 
     test "errors out when given an invalid answer id", %{

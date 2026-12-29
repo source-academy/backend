@@ -131,6 +131,8 @@ defmodule CadetWeb.AdminLLMStatsController do
     end
   end
 
+  defp parse_id(_), do: :error
+
   defp parse_optional_id(nil), do: {:ok, nil}
   defp parse_optional_id(id), do: parse_id(id)
 end
