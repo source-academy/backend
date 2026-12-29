@@ -1,0 +1,73 @@
+# Publishes the API reference at https://docs.sourceacademy.org/backend/: the Swagger
+# description that `mix phx.swagger.generate` writes from the annotations in the controllers, with the Swagger UI that
+# comes with phoenix_swagger.
+#
+# docs.sourceacademy.org is the deployment repository source-academy/docs.sourceacademy.org. This repository publishes
+# into the folder backend with a deploy key and keep_files, so that the publishers do not overwrite each other.
+#
+# Pull requests only build (no secret): a pull request's own code must never run with the deploy key.
+name: API reference
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - "lib/**"
+      - "config/**"
+      - "mix.exs"
+      - "mix.lock"
+      - ".github/api-reference/**"
+      - ".github/workflows/api-reference.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer run replaces an older one, so that an old build that finishes late cannot overwrite a newer reference.
+concurrency:
+  group: api-reference-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      MIX_ENV: test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: "1.19.5"
+          otp-version: "28.3.1"
+      - run: mix deps.get
+      - run: mix phx.swagger.generate
+      - name: Assemble the pages
+        run: |
+          mkdir site
+          cp .github/api-reference/index.html priv/static/swagger.json site/
+          cp deps/phoenix_swagger/priv/static/{swagger-ui.css,swagger-ui-bundle.js,LICENSE} site/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-reference
+          path: site
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: api-reference
+          path: site
+      - name: Publish to docs.sourceacademy.org
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
+        with:
+          deploy_key: ${{ secrets.DOCS_DEPLOY_SSH_KEY }}
+          publish_dir: site
+          destination_dir: backend
+          external_repository: source-academy/docs.sourceacademy.org
+          publish_branch: main
+          keep_files: true
