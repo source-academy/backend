@@ -299,6 +299,7 @@ defmodule CadetWeb.CoursesControllerTest do
                  "sourceChapter" => 1,
                  "sourceVariant" => "default",
                  "moduleHelpText" => "Help Text",
+                 "languageConfig" => nil,
                  "assessmentTypes" => ["Missions", "Quests", "Paths"]
                }
              } = resp

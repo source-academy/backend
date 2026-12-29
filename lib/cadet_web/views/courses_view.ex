@@ -26,6 +26,7 @@ defmodule CadetWeb.CoursesView do
           sourceChapter: :source_chapter,
           sourceVariant: :source_variant,
           moduleHelpText: :module_help_text,
+          languageConfig: :language_config,
           assessmentTypes: :assessment_configs,
           assetsPrefix: :assets_prefix
         })

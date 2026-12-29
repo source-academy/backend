@@ -115,6 +115,12 @@ defmodule CadetWeb.AdminCoursesController do
       llm_api_key(:body, :string, "OpenAI API key for this course")
       sublanguage(:body, Schema.ref(:AdminSublanguage), "sublanguage object")
       module_help_text(:body, :string, "Module help text")
+
+      languageConfig(
+        :body,
+        :object,
+        "Language groups offered by the course (see Cadet.Courses.LanguageConfig), or null to offer everything"
+      )
     end
 
     response(200, "OK")
