@@ -16,7 +16,7 @@ Use `mix`, with the Elixir and OTP versions of the README and `.github/workflows
 * Write no comment by default. Add one only to say why: a constraint, a non-obvious decision, a workaround, an invariant, or a trap.
 * Never say what the code already says. Never tell history: no issue or pull request numbers (a TODO is the exception, below), review findings, "used to" or "previously". That belongs in the commit message and the pull request.
 * No commented-out code. Delete it; git remembers.
-* A TODO links an issue: `TODO(#123): ...`. This is the one place for an issue number in a comment, because the link is what keeps the TODO from rotting.
+* A TODO links an issue: `TODO(#123): ...`. This is the one place for an issue number in a comment, because the link is what keeps the TODO from rotting. `mix credo` fails on a TODO or FIXME without one (`credo/checks/todo_needs_issue.ex`).
 * When you change or delete code, fix or delete the comments about it.
 * `@moduledoc` and `@doc` are documentation, not comments: keep them on public modules and functions (`mix inch.report` measures them), and write `@moduledoc false` for a module that is not public.
 * Tool directives are code: leave `# credo:disable-for-next-line` and similar as they are.

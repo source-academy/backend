@@ -126,22 +126,6 @@ defmodule Cadet.Notifications do
     Repo.all(query)
   end
 
-  def get_default_time_option_for_assessment!(assessment_config_id, notification_type_id) do
-    query =
-      from(ac in Cadet.Courses.AssessmentConfig,
-        join: n in Cadet.Notifications.NotificationConfig,
-        on: n.assessment_config_id == ac.id,
-        join: to in Cadet.Notifications.TimeOption,
-        on: to.notification_config_id == n.id,
-        where:
-          ac.id == ^assessment_config_id and n.notification_type_id == ^notification_type_id and
-            to.is_default == true,
-        select: to
-      )
-
-    Repo.one!(query)
-  end
-
   @doc """
   Creates a time_option.
 

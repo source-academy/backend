@@ -1,8 +1,3 @@
-# This file is responsible for configuring your application
-# and its dependencies with the aid of the Config module.
-#
-# This configuration file is loaded before any dependency and
-# is restricted to this project.
 import Config
 
 config :cadet, environment: Mix.env()
@@ -73,8 +68,6 @@ config :ex_aws, :hackney_opts, recv_timeout: 660_000
 
 # Configure Arc File Upload
 config :arc, virtual_host: true
-# Or uncomment below to use local storage
-# config :arc, storage: Arc.Storage.Local
 
 # Configures Sentry
 config :sentry,

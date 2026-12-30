@@ -35,12 +35,7 @@ defmodule CadetWeb.CoursesController do
     user = conn.assigns.current_user
     Logger.info("Creating a new course for user #{user.id}. Super admin: #{user.super_admin}.")
 
-    # The frontend picks the course language from the language directory and no longer sends
-    # a variant, which the course changeset still requires alongside the chapter.
-    params =
-      params
-      |> to_snake_case_atom_keys()
-      |> Map.update(:source_variant, "default", &if(&1 in [nil, ""], do: "default", else: &1))
+    params = params |> to_snake_case_atom_keys() |> put_default_language()
 
     admin_courses = CourseRegistrations.get_admin_courses_count(user)
 
@@ -89,6 +84,14 @@ defmodule CadetWeb.CoursesController do
     end
   end
 
+  # A course may be created without a language, and the frontend sends no variant, but the
+  # columns for the default language are not nullable.
+  defp put_default_language(params) do
+    params
+    |> Map.update(:source_chapter, 1, &if(is_nil(&1), do: 1, else: &1))
+    |> Map.update(:source_variant, "default", &if(&1 in [nil, ""], do: "default", else: &1))
+  end
+
   swagger_path :create do
     post("/config/create")
 
@@ -125,7 +128,7 @@ defmodule CadetWeb.CoursesController do
         required: false
       )
 
-      source_chapter(:body, :number, "Default source chapter", required: true)
+      source_chapter(:body, :number, "Default source chapter")
 
       source_variant(
         :body,

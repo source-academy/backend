@@ -33,6 +33,20 @@ defmodule CadetWeb.AdminCoursesControllerTest do
     end
 
     @tag authenticate: :admin
+    test "a chapter sent without a variant resets the variant", %{conn: conn} do
+      course_id = conn.assigns[:course_id]
+      url = build_url_course_config(course_id)
+      conn |> put(url, %{"sourceChapter" => 2, "sourceVariant" => "lazy"}) |> response(200)
+
+      # What the frontend sends: a position in the language directory and nothing else.
+      conn |> put(url, %{"sourceChapter" => 11}) |> response(200)
+
+      course = Repo.get(Course, course_id)
+      assert course.source_chapter == 11
+      assert course.source_variant == "default"
+    end
+
+    @tag authenticate: :admin
     test "succeeds 2", %{conn: conn} do
       course_id = conn.assigns[:course_id]
       old_course = to_map(Repo.get(Course, course_id))
@@ -201,6 +215,69 @@ defmodule CadetWeb.AdminCoursesControllerTest do
         })
 
       assert response(resp, 400) == "Invalid parameter(s)"
+    end
+  end
+
+  describe "PUT /v2/courses/{course_id}/admin/config with a language configuration" do
+    @language_config %{
+      "version" => 1,
+      "languages" => [
+        %{
+          "id" => "python4Typed",
+          "name" => "Python §4 Typed",
+          "textbook" => false,
+          "evaluators" => [%{"id" => "python4TypedPy2js", "name" => "Default"}],
+          "tools" => []
+        }
+      ],
+      "groups" => [%{"id" => "g_1", "name" => "Typed", "languages" => ["python4Typed"]}]
+    }
+
+    @tag authenticate: :admin
+    test "stores it, returns it, and clears it with null", %{conn: conn} do
+      course_id = conn.assigns.course_id
+      url = build_url_course_config(course_id)
+
+      conn
+      |> put(url, %{"languageConfig" => @language_config})
+      |> response(200)
+
+      assert Repo.get(Course, course_id).language_config == @language_config
+
+      config = conn |> get("/v2/courses/#{course_id}/config") |> json_response(200)
+      assert config["config"]["languageConfig"] == @language_config
+
+      user = conn |> get("/v2/user") |> json_response(200)
+      assert user["courseConfiguration"]["languageConfig"] == @language_config
+
+      conn
+      |> put(url, %{"languageConfig" => nil})
+      |> response(200)
+
+      assert Repo.get(Course, course_id).language_config == nil
+    end
+
+    @tag authenticate: :admin
+    test "rejects an invalid one", %{conn: conn} do
+      course_id = conn.assigns.course_id
+      url = build_url_course_config(course_id)
+
+      for invalid <- [%{"version" => 1, "groups" => []}, "python"] do
+        conn
+        |> put(url, %{"languageConfig" => invalid})
+        |> response(400)
+      end
+
+      assert Repo.get(Course, course_id).language_config == nil
+    end
+
+    @tag authenticate: :staff
+    test "is for admins only", %{conn: conn} do
+      conn
+      |> put(build_url_course_config(conn.assigns.course_id), %{
+        "languageConfig" => @language_config
+      })
+      |> response(403)
     end
   end
 

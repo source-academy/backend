@@ -5,7 +5,7 @@ defmodule CadetWeb.CoursesControllerTest do
 
   alias Cadet.Repo
   alias Cadet.Accounts.{User, CourseRegistration}
-  alias Cadet.Courses.Course
+  alias Cadet.Courses.{Course, LanguageConfig}
   alias CadetWeb.CoursesController
 
   test "swagger" do
@@ -48,7 +48,6 @@ defmodule CadetWeb.CoursesControllerTest do
       assert CourseRegistration |> where(user_id: ^user.id) |> Repo.all() |> length() == 1
 
       params = %{
-        "course_name" => "CS1101S Programming Methodology (AY20/21 Sem 1)",
         "course_short_name" => "CS1101S",
         "viewable" => "true",
         "enable_achievements" => "true",
@@ -200,6 +199,60 @@ defmodule CadetWeb.CoursesControllerTest do
     end
 
     @tag authenticate: :admin
+    test "succeeds without a language, offering none", %{conn: conn} do
+      user = conn.assigns.current_user
+
+      params = %{
+        "course_name" => "Software Engineering",
+        "viewable" => "true",
+        "enable_game" => "true",
+        "enable_achievements" => "true",
+        "enable_overall_leaderboard" => "true",
+        "enable_contest_leaderboard" => "true",
+        "top_leaderboard_display" => "100",
+        "top_contest_leaderboard_display" => "10",
+        "enable_stories" => "false"
+      }
+
+      conn |> post("/v2/config/create", params) |> response(200)
+
+      course = Repo.get_by!(Course, course_name: "Software Engineering")
+
+      assert course.language_config == LanguageConfig.empty()
+      assert course.source_chapter == 1
+      assert course.source_variant == "default"
+      assert Repo.get!(User, user.id).latest_viewed_course_id == course.id
+    end
+
+    @tag authenticate: :admin
+    test "a null language configuration or chapter gets the default, a false chapter does not", %{
+      conn: conn
+    } do
+      params = %{
+        "course_name" => "Null values",
+        "viewable" => "true",
+        "enable_game" => "true",
+        "enable_achievements" => "true",
+        "enable_overall_leaderboard" => "true",
+        "enable_contest_leaderboard" => "true",
+        "top_leaderboard_display" => "100",
+        "top_contest_leaderboard_display" => "10",
+        "enable_stories" => "false",
+        "source_chapter" => nil,
+        "language_config" => nil
+      }
+
+      conn |> post(build_url_create(), params) |> response(200)
+
+      course = Repo.get_by!(Course, course_name: "Null values")
+      assert course.language_config == LanguageConfig.empty()
+      assert course.source_chapter == 1
+
+      false_chapter = %{params | "course_name" => "False chapter", "source_chapter" => false}
+      conn |> post(build_url_create(), false_chapter) |> response(400)
+    end
+
+    @tag authenticate: :admin
     test "succeeds without a variant, as the frontend form sends it", %{conn: conn} do
       params = %{
         "course_name" => "No variant",
@@ -219,7 +272,9 @@ defmodule CadetWeb.CoursesControllerTest do
       resp = post(conn, build_url_create(), params)
 
       assert response(resp, 200) == "OK"
-      assert Repo.get_by!(Course, course_name: "No variant").source_variant == "default"
+      course = Repo.get_by!(Course, course_name: "No variant")
+      assert course.source_variant == "default"
+      assert course.language_config == LanguageConfig.empty()
     end
 
     @tag authenticate: :admin
@@ -300,6 +355,7 @@ defmodule CadetWeb.CoursesControllerTest do
                  "sourceChapter" => 1,
                  "sourceVariant" => "default",
                  "moduleHelpText" => "Help Text",
+                 "languageConfig" => nil,
                  "assessmentTypes" => ["Missions", "Quests", "Paths"]
                }
              } = resp

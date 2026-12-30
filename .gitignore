@@ -6,7 +6,8 @@
 /cover
 /deps
 /doc
-/docs
+/docs/*
+!/docs/development.md
 /.fetch
 erl_crash.dump
 *.ez

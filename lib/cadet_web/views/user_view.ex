@@ -116,6 +116,7 @@ defmodule CadetWeb.UserView do
           sourceChapter: :source_chapter,
           sourceVariant: :source_variant,
           moduleHelpText: :module_help_text,
+          languageConfig: :language_config,
           assetsPrefix: &Courses.assets_prefix/1
         })
     end
