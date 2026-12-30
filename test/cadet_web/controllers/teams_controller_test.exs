@@ -90,8 +90,16 @@ defmodule CadetWeb.TeamsControllerTest do
         studentNames: [cr1.user.name, cr2.user.name, cr.user.name]
       }
 
-      assert response(conn, 200) == "#{Jason.encode!(team_formation_overview)}"
+      # The members come in no particular order
+      overview = conn |> response(200) |> Jason.decode!(keys: :atoms)
+
+      assert with_sorted_members(overview) == with_sorted_members(team_formation_overview)
     end
+  end
+
+  defp with_sorted_members(overview) do
+    members = overview.studentIds |> Enum.zip(overview.studentNames) |> Enum.sort()
+    %{overview | studentIds: members, studentNames: nil}
   end
 
   defp build_url_get(course_id), do: "/v2/courses/#{course_id}/admin/teams"

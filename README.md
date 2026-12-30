@@ -27,6 +27,8 @@ mix ecto.setup    # create and seed the development database
 mix phx.server    # the API is on localhost:4000, its documentation on http://localhost:4000/swagger
 ```
 
+The [API reference](https://docs.sourceacademy.org/backend/) of the `main` branch is published there on every change.
+
 The seed data is set in `priv/repo/seeds.exs`; after changing it, run `mix ecto.reset`.
 
 ## Test

@@ -219,10 +219,11 @@ defmodule CadetWeb.AdminAssessmentsController do
     security([%{JWT: []}])
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       courseRegId(:path, :integer, "Course Reg ID", required: true)
     end
 
-    response(200, "OK", Schema.array(:AssessmentsList))
+    response(200, "OK", Schema.ref(:AssessmentsList))
     response(401, "Unauthorised")
     response(403, "Forbidden")
   end
@@ -236,8 +237,13 @@ defmodule CadetWeb.AdminAssessmentsController do
 
     consumes("multipart/form-data")
 
+    parameter("assessment[file]", :formData, :file, "Assessment XML file to create or update",
+      required: true
+    )
+
     parameters do
-      assessment(:formData, :file, "Assessment to create or update", required: true)
+      course_id(:path, :integer, "Course ID", required: true)
+      assessmentConfigId(:formData, :integer, "Assessment configuration ID", required: true)
       forceUpdate(:formData, :boolean, "Force update", required: true)
     end
 
@@ -254,6 +260,7 @@ defmodule CadetWeb.AdminAssessmentsController do
     security([%{JWT: []}])
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       assessmentId(:path, :integer, "Assessment ID", required: true)
     end
 
@@ -271,6 +278,7 @@ defmodule CadetWeb.AdminAssessmentsController do
     consumes("application/json")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       assessmentId(:path, :integer, "Assessment ID", required: true)
 
       assessment(:body, Schema.ref(:AdminUpdateAssessmentPayload), "Updated assessment details",
@@ -283,34 +291,57 @@ defmodule CadetWeb.AdminAssessmentsController do
     response(403, "Forbidden")
   end
 
-  swagger_path :get_popular_leaderboard do
-    get("/courses/{course_id}/admin/assessments/:assessmentid/popularVoteLeaderboard")
+  swagger_path :get_assessment do
+    get("/courses/{course_id}/admin/users/{course_reg_id}/assessments/{assessmentid}")
 
-    summary("get the top 10 contest entries based on popularity")
+    summary("Get an assessment with the answers of a user")
+
+    security([%{JWT: []}])
+
+    produces("application/json")
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+      course_reg_id(:path, :integer, "Course registration ID", required: true)
+      assessmentid(:path, :integer, "Assessment ID", required: true)
+    end
+
+    response(200, "OK", Schema.ref(:Assessment))
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
+    response(404, "Assessment not found")
+  end
+
+  swagger_path :calculate_contest_score do
+    post("/courses/{course_id}/admin/assessments/{assessmentId}/contest_calculate_score")
+
+    summary("Calculate the scores of the entries of a contest")
 
     security([%{JWT: []}])
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       assessmentId(:path, :integer, "Assessment ID", required: true)
     end
 
-    response(200, "OK", Schema.array(:Leaderboard))
+    response(200, "OK")
     response(401, "Unauthorised")
     response(403, "Forbidden")
   end
 
-  swagger_path :get_score_leaderboard do
-    get("/courses/{course_id}/admin/assessments/:assessmentid/scoreLeaderboard")
+  swagger_path :dispatch_contest_xp do
+    post("/courses/{course_id}/admin/assessments/{assessmentId}/contest_dispatch_xp")
 
-    summary("get the top X contest entries based on score")
+    summary("Give XP to the winning entries of a contest")
 
     security([%{JWT: []}])
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       assessmentId(:path, :integer, "Assessment ID", required: true)
     end
 
-    response(200, "OK", Schema.array(:Leaderboard))
+    response(200, "OK")
     response(401, "Unauthorised")
     response(403, "Forbidden")
   end
@@ -321,10 +352,14 @@ defmodule CadetWeb.AdminAssessmentsController do
       AdminUpdateAssessmentPayload:
         swagger_schema do
           properties do
-            closeAt(:string, "Open date", required: false)
-            openAt(:string, "Close date", required: false)
+            closeAt(:string, "Close date", required: false)
+            openAt(:string, "Open date", required: false)
             isPublished(:boolean, "Whether the assessment is published", required: false)
             maxTeamSize(:number, "Max team size of the assessment", required: false)
+            hasTokenCounter(:boolean, "Has a token counter", required: false)
+            hasVotingFeatures(:boolean, "Has voting features", required: false)
+            isAutosaveEnabled(:boolean, "Autosave is enabled", required: false)
+            assignEntriesForVoting(:boolean, "Assign entries for voting again", required: false)
           end
         end
     }

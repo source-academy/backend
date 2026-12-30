@@ -350,7 +350,7 @@ defmodule CadetWeb.AICodeAnalysisController do
       GenerateAIComments:
         swagger_schema do
           properties do
-            comments(:string, "AI-generated comments on the submission answers")
+            comments(schema_array(:string), "AI-generated comments on the submission answers")
             responseRevision(:string, "Identifies the generated response when saving a selection")
           end
         end

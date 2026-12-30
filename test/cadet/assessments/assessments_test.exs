@@ -2269,6 +2269,22 @@ defmodule Cadet.AssessmentsTest do
     end
   end
 
+  # Single words: the database sorts by the rules of its locale, which agree with Elixir only for
+  # simple titles
+  defp set_distinct_titles(assessments) do
+    assessments
+    |> Map.values()
+    |> Enum.zip(~w(alpha bravo charlie delta echo))
+    |> Enum.each(fn {%{assessment: assessment}, title} ->
+      assessment |> Ecto.Changeset.change(title: title) |> Repo.update!()
+    end)
+  end
+
+  defp sorted_titles_of(%{submissions: submissions, assessments: assessments}) do
+    titles = Map.new(assessments, &{&1.id, &1.title})
+    Enum.map(submissions, &titles[&1.assessment_id])
+  end
+
   describe "submissions_by_grader_for_index function" do
     setup do
       seed = Cadet.Test.Seeds.assessments()
@@ -2917,9 +2933,11 @@ defmodule Cadet.AssessmentsTest do
 
     test "sorting by assessment title ascending", %{
       course_regs: %{avenger1_cr: avenger},
-      assessments: _assessments,
+      assessments: assessments,
       total_submissions: total_submissions
     } do
+      set_distinct_titles(assessments)
+
       {_, res} =
         Assessments.submissions_by_grader_for_index(avenger, %{
           :page_size => total_submissions,
@@ -2927,33 +2945,18 @@ defmodule Cadet.AssessmentsTest do
           :sort_direction => :asc
         })
 
-      submissions_from_res = res[:data][:submissions]
-      assessments_from_res = res[:data][:assessments]
+      titles = sorted_titles_of(res[:data])
 
-      submissions_by_title =
-        Enum.map(
-          submissions_from_res,
-          fn s ->
-            Enum.find(assessments_from_res, fn a ->
-              s.assessment_id == a.id
-            end)
-          end
-        )
-
-      Enum.reduce(
-        submissions_by_title,
-        fn x, y ->
-          assert x.title >= y.title
-          y
-        end
-      )
+      assert titles == Enum.sort(titles)
     end
 
     test "sorting by assessment title descending", %{
       course_regs: %{avenger1_cr: avenger},
-      assessments: _assessments,
+      assessments: assessments,
       total_submissions: total_submissions
     } do
+      set_distinct_titles(assessments)
+
       {_, res} =
         Assessments.submissions_by_grader_for_index(avenger, %{
           :page_size => total_submissions,
@@ -2961,26 +2964,9 @@ defmodule Cadet.AssessmentsTest do
           :sort_direction => :desc
         })
 
-      submissions_from_res = res[:data][:submissions]
-      assessments_from_res = res[:data][:assessments]
+      titles = sorted_titles_of(res[:data])
 
-      submissions_by_title =
-        Enum.map(
-          submissions_from_res,
-          fn s ->
-            Enum.find(assessments_from_res, fn a ->
-              s.assessment_id == a.id
-            end)
-          end
-        )
-
-      Enum.reduce(
-        submissions_by_title,
-        fn x, y ->
-          assert x.title <= y.title
-          y
-        end
-      )
+      assert titles == Enum.sort(titles, :desc)
     end
 
     test "sorting by assessment type ascending", %{

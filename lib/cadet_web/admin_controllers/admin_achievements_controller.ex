@@ -68,15 +68,25 @@ defmodule CadetWeb.AdminAchievementsController do
     security([%{JWT: []}])
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+
       uuid(:path, :string, "Achievement UUID; takes precendence over UUID in payload",
         required: true,
         format: :uuid
       )
 
-      achievement(
+      body(
         :body,
-        Schema.ref(:Achievement),
-        "The achievement to insert, or properties to update",
+        Schema.new do
+          properties do
+            achievement(
+              Schema.ref(:Achievement),
+              "The achievement to insert, or properties to update",
+              required: true
+            )
+          end
+        end,
+        "Request body",
         required: true
       )
     end
@@ -94,10 +104,20 @@ defmodule CadetWeb.AdminAchievementsController do
     security([%{JWT: []}])
 
     parameters do
-      achievement(
+      course_id(:path, :integer, "Course ID", required: true)
+
+      body(
         :body,
-        Schema.array(:Achievement),
-        "The achievements to insert or sets of properties to update",
+        Schema.new do
+          properties do
+            achievements(
+              Schema.array(:Achievement),
+              "The achievements to insert or sets of properties to update",
+              required: true
+            )
+          end
+        end,
+        "Request body",
         required: true
       )
     end
@@ -114,6 +134,7 @@ defmodule CadetWeb.AdminAchievementsController do
     security([%{JWT: []}])
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       uuid(:path, :string, "Achievement UUID", required: true, format: :uuid)
     end
 

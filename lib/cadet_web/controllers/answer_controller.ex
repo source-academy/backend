@@ -84,7 +84,7 @@ defmodule CadetWeb.AnswerController do
   end
 
   swagger_path :submit do
-    post("/assessments/question/{questionId}/answer")
+    post("/courses/{course_id}/assessments/question/{questionId}/answer")
 
     summary("Submit an answer to a question")
 
@@ -97,6 +97,7 @@ defmodule CadetWeb.AnswerController do
     consumes("application/json")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       questionId(:path, :integer, "question id", required: true)
       answer(:body, Schema.ref(:Answer), "answer", required: true)
     end
@@ -107,16 +108,62 @@ defmodule CadetWeb.AnswerController do
     response(404, "Question not found")
   end
 
+  swagger_path :check_last_modified do
+    post("/courses/{course_id}/assessments/question/{questionId}/answerLastModified")
+
+    summary("Check whether the time an answer was last modified differs from the given one")
+
+    security([%{JWT: []}])
+
+    consumes("application/json")
+    produces("application/json")
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+      questionId(:path, :integer, "question id", required: true)
+
+      body(
+        :body,
+        Schema.new do
+          properties do
+            lastModifiedAt(
+              :string,
+              "The lastModifiedAt that the client has, exactly as it was sent",
+              required: true,
+              format: "date-time"
+            )
+          end
+        end,
+        "Request body",
+        required: true
+      )
+    end
+
+    response(200, "OK", Schema.ref(:LastModified))
+    response(400, "Missing or invalid parameter(s)")
+    response(401, "Unauthorised")
+    response(403, "Assessment not open")
+    response(404, "Question not found")
+  end
+
   def swagger_definitions do
     %{
+      LastModified:
+        swagger_schema do
+          properties do
+            lastModified(:boolean, "Whether the stored time differs from the given one",
+              required: true
+            )
+          end
+        end,
       Answer:
         swagger_schema do
           properties do
             answer(
-              # Note: this is technically an invalid type in Swagger/OpenAPI 2.0,
-              # but represents that a string or integer could be returned.
-              :string_or_integer,
-              "answer of appropriate type depending on question type",
+              %PhoenixSwagger.Schema{
+                description: "answer of appropriate type depending on question type"
+              },
+              "",
               required: true
             )
           end

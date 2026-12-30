@@ -240,6 +240,8 @@ defmodule CadetWeb.AdminGradingController do
     produces("application/json")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+
       group(
         :query,
         :boolean,
@@ -259,6 +261,7 @@ defmodule CadetWeb.AdminGradingController do
     security([%{JWT: []}])
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       submissionId(:path, :integer, "submission id", required: true)
     end
 
@@ -274,6 +277,7 @@ defmodule CadetWeb.AdminGradingController do
     security([%{JWT: []}])
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       submissionId(:path, :integer, "submission id", required: true)
     end
 
@@ -289,6 +293,7 @@ defmodule CadetWeb.AdminGradingController do
     security([%{JWT: []}])
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       submissionId(:path, :integer, "submission id", required: true)
       questionId(:path, :integer, "question id", required: true)
     end
@@ -309,6 +314,7 @@ defmodule CadetWeb.AdminGradingController do
     produces("application/json")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       submissionId(:path, :integer, "submission id", required: true)
     end
 
@@ -329,6 +335,7 @@ defmodule CadetWeb.AdminGradingController do
     produces("application/json")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       submissionId(:path, :integer, "submission id", required: true)
       questionId(:path, :integer, "question id", required: true)
       grading(:body, Schema.ref(:Grading), "adjustments for a question", required: true)
@@ -350,8 +357,100 @@ defmodule CadetWeb.AdminGradingController do
 
     produces("application/json")
 
-    response(200, "OK", Schema.array(:GradingSummary))
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+    end
+
+    response(200, "OK", Schema.ref(:GradingSummary))
     response(400, "Invalid or missing parameter(s) or submission and/or question not found")
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
+  end
+
+  swagger_path :index_all_submissions do
+    get("/courses/{course_id}/admin/grading/all_submissions")
+
+    summary("Get all submissions of the course")
+
+    security([%{JWT: []}])
+
+    produces("application/json")
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+    end
+
+    response(200, "OK", Schema.ref(:Submissions))
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
+  end
+
+  swagger_path :publish_grades do
+    post("/courses/{course_id}/admin/grading/{submissionId}/publish_grades")
+
+    summary("Publish the grading of a submission")
+
+    security([%{JWT: []}])
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+      submissionId(:path, :integer, "submission id", required: true)
+    end
+
+    response(200, "OK")
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
+    response(404, "Submission not found")
+  end
+
+  swagger_path :unpublish_grades do
+    post("/courses/{course_id}/admin/grading/{submissionId}/unpublish_grades")
+
+    summary("Unpublish the grading of a submission")
+
+    security([%{JWT: []}])
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+      submissionId(:path, :integer, "submission id", required: true)
+    end
+
+    response(200, "OK")
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
+    response(404, "Submission not found")
+  end
+
+  swagger_path :publish_all_grades do
+    post("/courses/{course_id}/admin/grading/{assessmentid}/publish_all_grades")
+
+    summary("Publish the grading of all graded submissions of an assessment")
+
+    security([%{JWT: []}])
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+      assessmentid(:path, :integer, "assessment id", required: true)
+    end
+
+    response(200, "OK")
+    response(401, "Unauthorised")
+    response(403, "Forbidden")
+  end
+
+  swagger_path :unpublish_all_grades do
+    post("/courses/{course_id}/admin/grading/{assessmentid}/unpublish_all_grades")
+
+    summary("Unpublish the grading of all graded submissions of an assessment")
+
+    security([%{JWT: []}])
+
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+      assessmentid(:path, :integer, "assessment id", required: true)
+    end
+
+    response(200, "OK")
     response(401, "Unauthorised")
     response(403, "Forbidden")
   end
@@ -360,67 +459,38 @@ defmodule CadetWeb.AdminGradingController do
     %{
       Submissions:
         swagger_schema do
-          type(:array)
-          items(Schema.ref(:Submission))
+          properties do
+            count(:integer, "Number of submissions that match", required: true)
+            data(Schema.array(:Submission), "The requested page of them", required: true)
+          end
         end,
       Submission:
         swagger_schema do
           properties do
             id(:integer, "Submission id", required: true)
-            grade(:integer, "Grade given", required: true)
-            xp(:integer, "XP earned", required: true)
-            xpBonus(:integer, "Bonus XP for a given submission", required: true)
-            xpAdjustment(:integer, "XP adjustment given", required: true)
-            adjustment(:integer, "Grade adjustment given", required: true)
-
-            status(
-              Schema.ref(:AssessmentStatus),
-              "One of 'not_attempted/attempting/attempted/submitted' indicating whether the assessment has been attempted by the current user",
-              required: true
-            )
-
-            gradedCount(:integer, "Number of questions in this submission that have been graded",
-              required: true
-            )
-
-            assessment(Schema.ref(:AssessmentInfo), "Assessment for which the submission is for",
-              required: true
-            )
-
-            student(Schema.ref(:StudentInfo), "Student who created the submission",
-              required: true
-            )
-
-            unsubmittedBy(Schema.ref(:GraderInfo))
-            unsubmittedAt(:string, "Last unsubmitted at", format: "date-time", required: false)
-
+            status(Schema.ref(:AssessmentStatus), "Status of the submission", required: true)
+            unsubmittedAt(:string, "Last unsubmitted at", format: "date-time")
+            xp(:integer, "XP earned")
+            xpAdjustment(:integer, "XP adjustment given")
+            xpBonus(:integer, "Bonus XP")
             isGradingPublished(:boolean, "Whether the grading is published", required: true)
+            gradedCount(:integer, "Number of graded questions", required: true)
+            assessment(Schema.ref(:AssessmentInfo), "The assessment", required: true)
+            student(Schema.ref(:StudentInfo), "The student, if not a team submission")
+            team(:object, "The team, with its id and team_members, if a team submission")
+            unsubmittedBy(Schema.ref(:GraderInfo), "Who unsubmitted it")
           end
         end,
       AssessmentInfo:
         swagger_schema do
           properties do
             id(:integer, "assessment id", required: true)
-
-            config(Schema.ref(:AssessmentConfig), "Either mission/sidequest/path/contest",
-              required: true
-            )
-
-            title(:string, "Mission title", required: true)
-
-            maxGrade(
-              :integer,
-              "The max grade for this assessment",
-              required: true
-            )
-
-            maxXp(
-              :integer,
-              "The max xp for this assessment",
-              required: true
-            )
-
-            questionCount(:integer, "number of questions in this assessment", required: true)
+            title(:string, "Title", required: true)
+            assessmentNumber(:string, "Number of the assessment")
+            isManuallyGraded(:boolean, "Is graded by staff")
+            type(:string, "Name of the assessment type", required: true)
+            maxXp(:integer, "Maximum XP", required: true)
+            questionCount(:integer, "Number of questions", required: true)
           end
         end,
       StudentInfo:
@@ -442,63 +512,85 @@ defmodule CadetWeb.AdminGradingController do
         end,
       GradingInfo:
         swagger_schema do
-          description(
-            "A list of questions with submitted answers, solution and previous grading info " <>
-              "if available"
-          )
+          description("A submission to be graded")
 
-          type(:array)
+          properties do
+            assessment(Schema.ref(:GradingAssessment), "The assessment", required: true)
+            answers(Schema.array(:GradingAnswer), "The answers of the submission", required: true)
+            enable_llm_grading(:boolean, "Whether LLM grading is enabled for the course")
+          end
+        end,
+      GradingAssessment:
+        swagger_schema do
+          properties do
+            id(:integer, "assessment id", required: true)
+            title(:string, "Title", required: true)
+            summaryShort(:string, "Short summary")
+            summaryLong(:string, "Long summary")
+            coverPicture(:string, "Cover picture URL")
+            number(:string, "Number of the assessment")
+            story(:string, "Story")
+            reading(:string, "Reading")
+          end
+        end,
+      GradingAnswer:
+        swagger_schema do
+          properties do
+            id(:integer, "answer id", required: true)
 
-          items(
-            Schema.new do
-              properties do
-                question(Schema.ref(:Question), "Question", required: true)
-                grade(Schema.ref(:Grade), "Grading information", required: true)
-                student(Schema.ref(:StudentInfo), "Student", required: true)
+            prompts(:array, "Prompts for LLM grading; empty if it is disabled",
+              items: %{type: :object}
+            )
 
-                solution(
-                  :string,
-                  "the marking scheme and model solution to this question. Only available for programming questions",
-                  required: true
-                )
+            ai_comments(
+              :object,
+              "The stored LLM response, with response and insertedAt; may be null"
+            )
 
-                maxGrade(
-                  :integer,
-                  "the max grade that can be given to this question",
-                  required: true
-                )
+            student(:object, "id, name and username of the student; empty for a team submission")
 
-                maxXp(
-                  :integer,
-                  "the max xp that can be given to this question",
-                  required: true
-                )
-              end
-            end
-          )
+            team(
+              %PhoenixSwagger.Schema{
+                description:
+                  "The members of the team, each with id, name and username; empty without a team"
+              },
+              ""
+            )
+
+            question(
+              Schema.ref(:Question),
+              "The question, with the answer and autograding results",
+              required: true
+            )
+
+            solution(
+              %PhoenixSwagger.Schema{description: "The model solution, or an empty string"},
+              ""
+            )
+
+            grade(Schema.ref(:Grade), "Grading information", required: true)
+          end
         end,
       GradingSummary:
         swagger_schema do
           description("Summary of grading items for current user as the grader")
 
           properties do
-            groupName(:string, "Name of group this grader is in", required: true)
-            leaderName(:string, "Name of group leader", required: true)
-            submittedMissions(:integer, "Number of submitted missions", required: true)
-            submittedSidequests(:integer, "Number of submitted sidequests", required: true)
-            ungradedMissions(:integer, "Number of ungraded missions", required: true)
-            ungradedSidequests(:integer, "Number of ungraded sidequests", required: true)
+            cols(schema_array(:string), "Column names", required: true)
+
+            rows(:array, "One row per group, with the columns as keys",
+              required: true,
+              items: %{type: :object}
+            )
           end
         end,
       Grade:
         swagger_schema do
           properties do
-            grade(:integer, "Grade awarded by autograder")
-            xp(:integer, "XP awarded by autograder")
-            adjustment(:integer, "Grade adjustment given")
-            xpAdjustment(:integer, "XP adjustment given", required: true)
             grader(Schema.ref(:GraderInfo))
-            gradedAt(:string, "Last graded at", format: "date-time", required: false)
+            gradedAt(:string, "Last graded at", format: "date-time")
+            xp(:integer, "XP awarded by autograder")
+            xpAdjustment(:integer, "XP adjustment given")
             comments(:string, "Comments given by grader")
           end
         end,

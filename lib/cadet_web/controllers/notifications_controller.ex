@@ -47,6 +47,10 @@ defmodule CadetWeb.NotificationsController do
 
     produces("application/json")
 
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+    end
+
     response(200, "OK", Schema.array(:Notification))
     response(401, "Unauthorised")
   end
@@ -59,6 +63,7 @@ defmodule CadetWeb.NotificationsController do
     consumes("application/json")
 
     parameters do
+      course_id(:path, :integer, "Course ID", required: true)
       notificationIds(:body, Schema.ref(:NotificationIds), "notification ids", required: true)
     end
 
@@ -79,16 +84,18 @@ defmodule CadetWeb.NotificationsController do
           properties do
             id(:integer, "the notification id", required: true)
             type(Schema.ref(:NotificationType), "the type of the notification", required: true)
-            read(:boolean, "the read status of the notification", required: true)
-
-            submission_id(:integer, "the submission id the notification references",
-              required: true
-            )
-
-            question_id(:integer, "the question id the notification references")
-
+            submission_id(:integer, "the submission id the notification references")
             assessment_id(:integer, "the assessment id the notification references")
-            assessment(Schema.ref(:AssessmentInfo), "the assessment the notification references")
+
+            assessment(
+              Schema.new do
+                properties do
+                  type(:string, "type of the assessment")
+                  title(:string, "title of the assessment")
+                end
+              end,
+              "the assessment the notification references"
+            )
           end
         end,
       NotificationIds:

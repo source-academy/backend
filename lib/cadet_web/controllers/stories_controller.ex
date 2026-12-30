@@ -17,6 +17,10 @@ defmodule CadetWeb.StoriesController do
 
     security([%{JWT: []}])
 
+    parameters do
+      course_id(:path, :integer, "Course ID", required: true)
+    end
+
     response(200, "OK", Schema.array(:Story))
   end
 
@@ -26,13 +30,14 @@ defmodule CadetWeb.StoriesController do
       Story:
         swagger_schema do
           properties do
+            id(:integer, "Story ID")
             filenames(schema_array(:string), "Filenames of txt files", required: true)
             title(:string, "Title shown in Chapter Select Screen", required: true)
             imageUrl(:string, "Path to image shown in Chapter Select Screen", required: false)
             openAt(:string, "The opening date", format: "date-time", required: true)
             closeAt(:string, "The closing date", format: "date-time", required: true)
             isPublished(:boolean, "Whether or not is published", required: false)
-            course_id(:integer, "The id of the course that this story belongs to", required: true)
+            courseId(:integer, "The id of the course that this story belongs to")
           end
         end
     }
