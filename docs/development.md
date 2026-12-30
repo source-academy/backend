@@ -14,14 +14,19 @@ For example, a login is a `POST` to `/v2/auth/login`, which the router gives to 
 
 ## Adding an endpoint
 
-1. **Route:** add it to `lib/cadet_web/router.ex`, in the scope whose pipelines give it the access it needs. Endpoints for staff are under `/v2/courses/:course_id/admin`, which requires the role `staff` or `admin`.
-2. **Controller:** name it in the plural if it is a noun (`NotificationsController`); a controller for staff starts with `Admin` (`AdminAssetsController`). A signed-in user gets only their own data from an endpoint that is not for staff.
+1. **Route:** add it to `lib/cadet_web/router.ex`, in the scope whose pipelines give it the access it needs. There are two scopes under `/v2/courses/:course_id/admin`: the one with `:ensure_staff` admits the roles `staff` and `admin`, and the one with `:ensure_admin` only `admin`, for what could cause substantial damage (the asset routes, for example).
+2. **Controller:** name it in the plural if it is a noun (`NotificationsController`); a controller for staff starts with `Admin` (`AdminAssetsController`). An endpoint that is not for staff must itself check whose data it returns: most return only the user's own, while some, such as the leaderboard, show the whole course.
 3. **Description:** describe the action with `swagger_path` and its schemas with `swagger_definitions`, as in `lib/cadet_web/controllers/notifications_controller.ex`. Write parameters in paths as `{courseId}`, and keep the summary short, without a full stop. The [API reference](https://docs.sourceacademy.org/backend/) is made from these, and `test/cadet_web/api_description_test.exs` fails if a route has no description.
 4. **Tests:** cover who is allowed and who is not, the expected behaviour, and invalid requests (missing or wrong parameters). Say the request and the kind of user in the description of a test, for example `describe "DELETE /:assessment_id, unauthenticated"`.
 
 ## Authentication providers
 
-The identity providers that users can sign in with are listed under `identity_providers` in `config/dev.secrets.exs`; [`config/dev.secrets.exs.example`](../config/dev.secrets.exs.example) shows how to set each one up. The kinds are in `lib/cadet/auth/providers`:
+The identity providers that users can sign in with are listed under `identity_providers` in the configuration:
+
+- in development, `config/dev.secrets.exs` (see [`config/dev.secrets.exs.example`](../config/dev.secrets.exs.example));
+- in a deployed release, `/etc/cadet.exs`, or the file that the environment variable `CONFIG` names (see [`config/cadet.exs.example`](../config/cadet.exs.example)).
+
+The kinds are in `lib/cadet/auth/providers`:
 
 - `OpenID`: any OpenID Connect provider, with a claim extractor that reads the username from the provider's token
 - `ADFS`
