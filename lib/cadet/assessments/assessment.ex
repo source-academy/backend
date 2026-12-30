@@ -71,7 +71,6 @@ defmodule Cadet.Assessments.Assessment do
     |> cast_attachments(params, @optional_file_fields)
     |> cast(params, @required_fields ++ @optional_fields)
     |> validate_required(@required_fields)
-    # ADD THIS LINE HERE to apply your defaults
     |> put_default_costs()
     |> add_belongs_to_id_from_model([:config, :course], params)
     |> foreign_key_constraint(:config_id)

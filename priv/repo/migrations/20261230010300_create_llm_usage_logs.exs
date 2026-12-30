@@ -8,7 +8,7 @@ defmodule Cadet.Repo.Migrations.CreateLlmUsageLogs do
       add(:question_id, references(:questions, on_delete: :delete_all), null: false)
       add(:answer_id, references(:answers, on_delete: :delete_all), null: false)
       add(:submission_id, references(:submissions, on_delete: :delete_all), null: false)
-      add(:user_id, references(:users, on_delete: :nilify_all), null: false)
+      add(:user_id, references(:users, on_delete: :nilify_all))
 
       timestamps()
     end

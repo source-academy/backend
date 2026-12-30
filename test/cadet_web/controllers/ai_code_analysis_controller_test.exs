@@ -4,6 +4,7 @@ defmodule CadetWeb.AICodeAnalysisControllerTest do
   use CadetWeb.ConnCase
   alias Cadet.{AIComments, Repo}
   alias Cadet.AIComments.AIComment
+  alias Cadet.LLMStats.LLMUsageLog
   alias CadetWeb.AICommentsHelpers
 
   setup do
@@ -286,6 +287,108 @@ defmodule CadetWeb.AICodeAnalysisControllerTest do
       assert latest_comment.answer_id == answer.id
       assert latest_comment.raw_prompt != nil
       assert latest_comment.answers_json != nil
+    end
+  end
+
+  describe "POST generate-comments, saving the result" do
+    setup %{answer: answer, admin_user: admin_user} do
+      {:ok, existing} =
+        AIComments.create_ai_comment(%{
+          answer_id: answer.id,
+          raw_prompt: "old prompt",
+          answers_json: "[]",
+          response: "Keep1|||Keep2"
+        })
+
+      {:ok, _} =
+        AIComments.save_chosen_comments(
+          answer.id,
+          %{"selected_indices" => [0], "edits" => %{"0" => "Keep edit"}},
+          admin_user.user_id
+        )
+
+      {:ok, existing: existing}
+    end
+
+    for content <- ["", "  ", "|||", " ||| "] do
+      test "keeps existing comments when the LLM returns #{inspect(content)}", %{
+        conn: conn,
+        admin_user: admin_user,
+        course_with_llm: course,
+        answer: answer,
+        existing: existing
+      } do
+        with_mock OpenAI,
+          chat_completion: fn _input, _overrides ->
+            {:ok, %{choices: [%{"message" => %{"content" => unquote(content)}}]}}
+          end do
+          conn =
+            conn
+            |> sign_in(admin_user.user)
+            |> post(build_url_generate_ai_comments(course.id, answer.id))
+
+          assert response(conn, 502) =~ "LLM returned no comments"
+        end
+
+        reloaded = Repo.get!(AIComment, existing.id)
+        assert reloaded.response == "Keep1|||Keep2"
+        assert reloaded.selected_indices == [0]
+        assert reloaded.error == "Empty response"
+        assert AIComments.get_latest_version(existing.id, 0).content == "Keep edit"
+        assert Repo.all(LLMUsageLog) == []
+      end
+    end
+
+    test "returns the revision of the saved response", %{
+      conn: conn,
+      admin_user: admin_user,
+      course_with_llm: course,
+      answer: answer
+    } do
+      with_mock OpenAI,
+        chat_completion: fn _input, _overrides ->
+          {:ok, %{choices: [%{"message" => %{"content" => "New1|||New2"}}]}}
+        end do
+        body =
+          conn
+          |> sign_in(admin_user.user)
+          |> post(build_url_generate_ai_comments(course.id, answer.id))
+          |> json_response(200)
+
+        assert body["responseRevision"] == AIComments.response_revision("New1|||New2")
+      end
+
+      assert [%LLMUsageLog{answer_id: answer_id}] = Repo.all(LLMUsageLog)
+      assert answer_id == answer.id
+    end
+
+    test "does not recreate comments when the submission is unsubmitted meanwhile", %{
+      conn: conn,
+      admin_user: admin_user,
+      course_with_llm: course,
+      answer: answer,
+      new_submission: submission,
+      existing: existing
+    } do
+      with_mock OpenAI,
+        chat_completion: fn _input, _overrides ->
+          submission
+          |> Ecto.Changeset.change(status: :attempted, unsubmitted_at: DateTime.utc_now())
+          |> Repo.update!()
+
+          Repo.delete!(existing)
+          {:ok, %{choices: [%{"message" => %{"content" => "Late"}}]}}
+        end do
+        conn =
+          conn
+          |> sign_in(admin_user.user)
+          |> post(build_url_generate_ai_comments(course.id, answer.id))
+
+        assert response(conn, 409) =~ "unsubmitted"
+      end
+
+      assert AIComments.get_latest_ai_comment(answer.id) == nil
+      assert Repo.all(LLMUsageLog) == []
     end
   end
 

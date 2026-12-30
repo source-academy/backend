@@ -115,7 +115,12 @@ defmodule Cadet.LLMStats do
     }
   end
 
+  # Comments can be generated with only a course-level prompt, so assessments and questions
+  # with recorded usage are included even if they have no prompt of their own.
   defp fetch_llm_course_assessments(course_id) do
+    used_assessment_ids =
+      from(l in LLMUsageLog, where: l.course_id == ^course_id, select: l.assessment_id)
+
     Repo.all(
       from(a in Assessment,
         where: a.course_id == ^course_id and a.is_published == true,
@@ -124,7 +129,7 @@ defmodule Cadet.LLMStats do
             fragment(
               "EXISTS (SELECT 1 FROM questions q WHERE q.assessment_id = ? AND q.question ->> 'llm_prompt' IS NOT NULL AND q.question ->> 'llm_prompt' != '')",
               a.id
-            ),
+            ) or a.id in subquery(used_assessment_ids),
         join: c in assoc(a, :config),
         select: %{
           assessment_id: a.id,
@@ -177,6 +182,9 @@ defmodule Cadet.LLMStats do
   end
 
   defp get_llm_questions(assessment_id) do
+    used_question_ids =
+      from(l in LLMUsageLog, where: l.assessment_id == ^assessment_id, select: l.question_id)
+
     Repo.all(
       from(q in Question,
         where: q.assessment_id == ^assessment_id,
@@ -185,7 +193,7 @@ defmodule Cadet.LLMStats do
             "? ->> 'llm_prompt' IS NOT NULL AND ? ->> 'llm_prompt' != ''",
             q.question,
             q.question
-          ),
+          ) or q.id in subquery(used_question_ids),
         order_by: [asc: q.display_order],
         select: %{question_id: q.id, display_order: q.display_order}
       )
@@ -353,7 +361,7 @@ defmodule Cadet.LLMStats do
   def get_feedback(course_id, assessment_id, question_id \\ nil) do
     query =
       from(f in LLMFeedback,
-        join: u in assoc(f, :user),
+        left_join: u in assoc(f, :user),
         where: f.course_id == ^course_id and f.assessment_id == ^assessment_id,
         order_by: [desc: f.inserted_at],
         select: %{

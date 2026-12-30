@@ -3245,12 +3245,15 @@ defmodule Cadet.Assessments do
       |> join(:left, [..., tm], tms in assoc(tm, :student))
       |> join(:left, [..., tms], tmu in assoc(tms, :user))
       |> join(:left, [a, ...], ai in assoc(a, :ai_comments))
-      |> preload([_, q, ast, ac, g, gu, s, st, u, t, tm, tms, tmu, ai],
+      # Joined rather than fetched separately so that a response and its edits come from the
+      # same snapshot.
+      |> join(:left, [..., ai], v in assoc(ai, :versions))
+      |> preload([_, q, ast, ac, g, gu, s, st, u, t, tm, tms, tmu, ai, v],
         question: {q, assessment: {ast, config: ac}},
         grader: {g, user: gu},
         submission:
           {s, student: {st, user: u}, team: {t, team_members: {tm, student: {tms, user: tmu}}}},
-        ai_comments: ai
+        ai_comments: {ai, versions: v}
       )
 
     answers =
@@ -3331,6 +3334,7 @@ defmodule Cadet.Assessments do
               | :bad_request
               | :not_found
               | :method_not_allowed
+              | :conflict
               | :internal_server_error, String.t()}}
   def update_grading_info(
         ids = %{submission_id: submission_id, question_id: question_id},
@@ -3411,6 +3415,9 @@ defmodule Cadet.Assessments do
 
       {:error, :invalid_ai_comments} ->
         {:error, {:bad_request, "Invalid AI comments payload"}}
+
+      {:error, :stale_ai_comments} ->
+        {:error, {:conflict, "AI comments have been regenerated. Please review them again."}}
 
       {:error, :invalid_edits} ->
         {:error, {:bad_request, "Invalid AI comment edits payload"}}

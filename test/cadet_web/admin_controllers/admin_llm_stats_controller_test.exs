@@ -227,6 +227,18 @@ defmodule CadetWeb.AdminLLMStatsControllerTest do
     end
 
     @tag authenticate: :staff
+    test "returns 400 when question_id is out of range", %{conn: conn} do
+      %{assessment: assessment} = seed_feedback(conn)
+
+      for id <- ["0", "99999999999999999999"] do
+        conn =
+          get(conn, feedback_url(conn.assigns.course_id, assessment.id), %{"question_id" => id})
+
+        assert response(conn, 400) =~ "Invalid course_id, assessment_id, or question_id"
+      end
+    end
+
+    @tag authenticate: :staff
     test "returns 400 when question_id query param is a list or object", %{conn: conn} do
       %{assessment: assessment} = seed_feedback(conn)
 

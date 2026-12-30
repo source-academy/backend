@@ -5,7 +5,7 @@ defmodule Cadet.Repo.Migrations.CreateLlmFeedback do
     create table(:llm_feedback) do
       add(:course_id, references(:courses, on_delete: :delete_all), null: false)
       add(:assessment_id, references(:assessments, on_delete: :delete_all))
-      add(:user_id, references(:users, on_delete: :nilify_all), null: false)
+      add(:user_id, references(:users, on_delete: :nilify_all))
       add(:rating, :integer)
       add(:body, :text, null: false)
 

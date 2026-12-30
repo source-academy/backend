@@ -187,15 +187,22 @@ defmodule CadetWeb.AdminGradingView do
 
       comment ->
         selected_indices = comment.selected_indices || []
-        selected_edits = AIComments.get_latest_versions(comment.id, selected_indices)
 
         %{
           response: comment.response,
           insertedAt: comment.inserted_at,
           selectedIndices: selected_indices,
-          selectedEdits: selected_edits
+          selectedEdits: latest_edits(comment.versions, selected_indices),
+          responseRevision: AIComments.response_revision(comment.response)
         }
     end
+  end
+
+  defp latest_edits(versions, selected_indices) do
+    versions
+    |> Enum.filter(&(&1.comment_index in selected_indices))
+    |> Enum.sort_by(& &1.version_number)
+    |> Map.new(&{&1.comment_index, &1.content})
   end
 
   defp extract_student_data(nil), do: %{}

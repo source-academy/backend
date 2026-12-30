@@ -1,7 +1,9 @@
 defmodule CadetWeb.CoursesView do
   use CadetWeb, :view
 
-  def render("config.json", %{config: config}) do
+  def render("config.json", assigns = %{config: config}) do
+    show_llm_costs = match?(%{role: role} when role in [:staff, :admin], assigns[:course_reg])
+
     %{
       config:
         transform_map_for_view(config, %{
@@ -20,8 +22,8 @@ defmodule CadetWeb.CoursesView do
           enablePixelbot: :enable_pixelbot,
           llmModel: :llm_model,
           llmApiUrl: :llm_api_url,
-          llmInputCost: &decimal_to_float(&1.llm_input_cost),
-          llmOutputCost: &decimal_to_float(&1.llm_output_cost),
+          llmInputCost: &if(show_llm_costs, do: decimal_to_float(&1.llm_input_cost)),
+          llmOutputCost: &if(show_llm_costs, do: decimal_to_float(&1.llm_output_cost)),
           llmCourseLevelPrompt: :llm_course_level_prompt,
           pixelbotRoutingPrompt: :pixelbot_routing_prompt,
           pixelbotAnswerPrompt: :pixelbot_answer_prompt,

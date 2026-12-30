@@ -6,6 +6,7 @@ defmodule Cadet.AIComments do
   import Ecto.Query
 
   alias Cadet.AIComments.{AIComment, AICommentVersion}
+  alias Cadet.Assessments.{Answer, Submission}
   alias Cadet.Repo
 
   @doc """
@@ -17,6 +18,16 @@ defmodule Cadet.AIComments do
     response
     |> String.split("|||")
     |> Enum.filter(&(String.trim(&1) != ""))
+  end
+
+  @doc """
+  Identifies the content of a generated response, so that a selection can be
+  matched to the response the grader reviewed.
+  """
+  def response_revision(nil), do: nil
+
+  def response_revision(response) when is_binary(response) do
+    :sha256 |> :crypto.hash(response) |> Base.encode16(case: :lower)
   end
 
   @doc """
@@ -43,14 +54,59 @@ defmodule Cadet.AIComments do
   Returns `nil` if no comment exists.
   """
   def get_latest_ai_comment(answer_id) do
-    Repo.one(
-      from(c in AIComment,
-        where: c.answer_id == ^answer_id,
-        order_by: [desc: c.inserted_at],
-        limit: 1
-      )
+    answer_id |> latest_ai_comment_query() |> Repo.one()
+  end
+
+  defp lock_latest_ai_comment(answer_id) do
+    answer_id |> latest_ai_comment_query() |> lock("FOR UPDATE") |> Repo.one()
+  end
+
+  defp latest_ai_comment_query(answer_id) do
+    from(c in AIComment,
+      where: c.answer_id == ^answer_id,
+      order_by: [desc: c.inserted_at, desc: c.id],
+      limit: 1
     )
   end
+
+  @doc """
+  Saves the outcome of a generation request for an answer.
+
+  A successful outcome replaces the existing response and clears its selections
+  and edits. A failed one (`attrs.error` is set) only records the error.
+
+  `answer` must be the answer, with its submission, as loaded before the request
+  was sent. Returns `{:error, :submission_changed}` if the submission has been
+  unsubmitted since then.
+  """
+  def save_generation(answer = %Answer{submission: %Submission{}}, attrs) do
+    Repo.transaction(fn ->
+      with :ok <- lock_unchanged_submission(answer.submission),
+           {:ok, comment} <- upsert_generation(lock_latest_ai_comment(answer.id), attrs) do
+        comment
+      else
+        {:error, reason} -> Repo.rollback(reason)
+      end
+    end)
+  end
+
+  # Unsubmitting updates the submission row before deleting its comments, so holding this
+  # lock until commit stops a pending generation from recreating them.
+  defp lock_unchanged_submission(%Submission{id: id, unsubmitted_at: unsubmitted_at}) do
+    query = from(s in Submission, where: s.id == ^id, lock: "FOR NO KEY UPDATE")
+
+    case Repo.one(query) do
+      %Submission{unsubmitted_at: ^unsubmitted_at} -> :ok
+      _ -> {:error, :submission_changed}
+    end
+  end
+
+  defp upsert_generation(nil, attrs), do: create_ai_comment(attrs)
+
+  defp upsert_generation(comment, %{error: error}) when not is_nil(error),
+    do: update_ai_comment(comment.id, %{error: error})
+
+  defp upsert_generation(comment, attrs), do: replace_ai_comment(comment.id, attrs)
 
   @doc """
   Updates an existing AI comment with new attributes.
@@ -82,11 +138,13 @@ defmodule Cadet.AIComments do
       })
 
     Repo.transaction(fn ->
-      with {:ok, comment} <- get_ai_comment(id),
+      with comment when not is_nil(comment) <-
+             Repo.one(from(c in AIComment, where: c.id == ^id, lock: "FOR UPDATE")),
            {:ok, updated} <- comment |> AIComment.changeset(reset_attrs) |> Repo.update() do
         Repo.delete_all(from(v in AICommentVersion, where: v.ai_comment_id == ^comment.id))
         updated
       else
+        nil -> Repo.rollback(:not_found)
         {:error, reason} -> Repo.rollback(reason)
       end
     end)
@@ -107,10 +165,15 @@ defmodule Cadet.AIComments do
   @doc """
   Saves selected comment indices and edit versions within an existing transaction.
   Accepts either camelCase (`selectedIndices`) or snake_case (`selected_indices`) keys.
+
+  If a response revision is given, it must match the current response; otherwise
+  `{:error, :stale_ai_comments}` is returned.
   """
   def save_chosen_comments_in_tx(answer_id, ai_comments_params, editor_id) do
     with {:ok, selected_indices, parsed_edits} <- parse_ai_comments_params(ai_comments_params),
-         ai_comment when not is_nil(ai_comment) <- get_latest_ai_comment(answer_id),
+         ai_comment when not is_nil(ai_comment) <- lock_latest_ai_comment(answer_id),
+         :ok <- check_response_revision(ai_comment, ai_comments_params),
+         :ok <- check_indices(ai_comment, selected_indices, parsed_edits),
          {:ok, updated} <- update_selected_comment(ai_comment, selected_indices, editor_id),
          :ok <- persist_comment_edits_in_tx(ai_comment, selected_indices, parsed_edits, editor_id) do
       {:ok, updated}
@@ -176,6 +239,26 @@ defmodule Cadet.AIComments do
     query
     |> Repo.all()
     |> Map.new()
+  end
+
+  defp check_response_revision(ai_comment, params) do
+    revision = Map.get(params, "response_revision") || Map.get(params, "responseRevision")
+
+    if is_nil(revision) or revision == response_revision(ai_comment.response) do
+      :ok
+    else
+      {:error, :stale_ai_comments}
+    end
+  end
+
+  defp check_indices(ai_comment, selected_indices, parsed_edits) do
+    count = ai_comment.response |> split_comments() |> length()
+
+    cond do
+      Enum.any?(selected_indices, &(&1 >= count)) -> {:error, :invalid_ai_comments}
+      Enum.any?(parsed_edits, fn {index, _text} -> index >= count end) -> {:error, :invalid_edits}
+      true -> :ok
+    end
   end
 
   defp update_selected_comment(ai_comment, selected_indices, finalized_by_id) do
@@ -278,12 +361,11 @@ defmodule Cadet.AIComments do
   defp parse_edits(edits) when is_map(edits) do
     edits
     |> Enum.reduce_while({:ok, []}, fn {index_key, edited_text}, {:ok, acc} ->
-      case {parse_edit_index(index_key), edited_text} do
-        {{:ok, index}, text} when is_binary(text) ->
-          {:cont, {:ok, [{index, text} | acc]}}
-
-        _ ->
-          {:halt, {:error, :invalid_edits}}
+      with {:ok, index} <- parse_edit_index(index_key),
+           true <- is_binary(edited_text) and String.trim(edited_text) != "" do
+        {:cont, {:ok, [{index, edited_text} | acc]}}
+      else
+        _ -> {:halt, {:error, :invalid_edits}}
       end
     end)
     |> case do

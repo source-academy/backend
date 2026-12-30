@@ -8,9 +8,11 @@ defmodule CadetWeb.AdminLLMStatsController do
 
   alias Cadet.LLMStats
 
+  @max_id 9_223_372_036_854_775_807
+
   @doc """
-  GET /admin/llm-stats/:assessmentid
-  Returns assessment-level LLM usage statistics with per-question breakdown.
+  GET /admin/llm-stats
+  Returns course-level LLM usage statistics with per-assessment breakdown.
   """
   def course_stats(conn, %{"course_id" => course_id}) do
     case parse_id(course_id) do
@@ -23,6 +25,10 @@ defmodule CadetWeb.AdminLLMStatsController do
     end
   end
 
+  @doc """
+  GET /admin/llm-stats/:assessmentid
+  Returns assessment-level LLM usage statistics with per-question breakdown.
+  """
   def assessment_stats(conn, %{"course_id" => course_id, "assessmentid" => assessment_id}) do
     with {:ok, course_id} <- parse_id(course_id),
          {:ok, assessment_id} <- parse_id(assessment_id) do
@@ -122,11 +128,11 @@ defmodule CadetWeb.AdminLLMStatsController do
     end
   end
 
-  defp parse_id(id) when is_integer(id), do: {:ok, id}
+  defp parse_id(id) when is_integer(id) and id > 0 and id <= @max_id, do: {:ok, id}
 
   defp parse_id(id) when is_binary(id) do
     case Integer.parse(id) do
-      {parsed, ""} -> {:ok, parsed}
+      {parsed, ""} -> parse_id(parsed)
       _ -> :error
     end
   end

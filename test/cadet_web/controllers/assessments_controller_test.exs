@@ -131,6 +131,32 @@ defmodule CadetWeb.AssessmentsControllerTest do
   end
 
   describe "GET /, student only" do
+    test "does not expose LLM usage or cost of LLM-graded assessments", %{
+      conn: conn,
+      courses: %{course1: course1},
+      role_crs: %{student: student},
+      assessments: assessments
+    } do
+      for {_type, %{assessment: assessment}} <- assessments do
+        assessment
+        |> Assessment.changeset(%{llm_assessment_prompt: "Grade this"})
+        |> Repo.update!()
+      end
+
+      overviews =
+        conn
+        |> sign_in(student.user)
+        |> get(build_url(course1.id))
+        |> json_response(200)
+
+      assert overviews != []
+
+      for overview <- overviews do
+        assert overview["isLlmGraded"]
+        refute Enum.any?(Map.keys(overview), &String.starts_with?(&1, "llm"))
+      end
+    end
+
     test "does not render unpublished assessments", %{
       conn: conn,
       courses: %{course1: course1},

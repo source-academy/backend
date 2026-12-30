@@ -2012,6 +2012,55 @@ defmodule CadetWeb.AdminGradingControllerTest do
     }
   end
 
+  describe "POST /:submissionid/:questionid, aiComments validation" do
+    for {label, params} <- [
+          {"an index past the last suggestion", %{"selectedIndices" => [2]}},
+          {"an index too large for the database", %{"selectedIndices" => [3_000_000_000]}},
+          {"an edit past the last suggestion",
+           %{"selectedIndices" => [0], "edits" => %{"2" => "Text"}}},
+          {"a blank edit", %{"selectedIndices" => [0], "edits" => %{"0" => " "}}}
+        ] do
+      @tag authenticate: :staff
+      test "rejects #{label} without saving the grade", %{conn: conn} do
+        %{course: course, answer: answer, ai_comment: ai_comment} =
+          seed_answer_with_ai_comment(conn)
+
+        conn =
+          post_grading_update(conn, course, answer, %{
+            "xpAdjustment" => -25,
+            "aiComments" => unquote(Macro.escape(params))
+          })
+
+        assert response(conn, 400) =~ "Invalid AI comment"
+        assert_answer_unchanged(answer)
+        assert AIComments.get_comment_versions(ai_comment.id) == []
+      end
+    end
+
+    @tag authenticate: :staff
+    test "rejects a selection made on a response that has been regenerated", %{conn: conn} do
+      %{course: course, answer: answer, ai_comment: ai_comment} =
+        seed_answer_with_ai_comment(conn)
+
+      params = %{
+        "xpAdjustment" => -25,
+        "aiComments" => %{
+          "selectedIndices" => [0],
+          "responseRevision" => AIComments.response_revision(ai_comment.response)
+        }
+      }
+
+      {:ok, _} = AIComments.replace_ai_comment(ai_comment.id, %{response: "Other"})
+      stale_conn = post_grading_update(conn, course, answer, params)
+
+      assert response(stale_conn, 409) =~ "regenerated"
+      assert_answer_unchanged(answer)
+
+      {:ok, _} = AIComments.replace_ai_comment(ai_comment.id, %{response: ai_comment.response})
+      assert conn |> post_grading_update(course, answer, params) |> response(200) == "OK"
+    end
+  end
+
   defp seed_answer_with_ai_comment(conn, response \\ "Suggestion A|||Suggestion B") do
     %{course: course, grader: grader, answers: [answer | _]} = seed_db(conn)
 
