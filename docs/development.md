@@ -2,6 +2,39 @@
 
 How to build and test is in the [README](../README.md); this page is for people who work on the code.
 
+## How the code is laid out
+
+It is a [Phoenix](https://www.phoenixframework.org/) application:
+
+- `lib/cadet`: the data and the operations on it (Ecto schemas and the modules that use them), for example `Cadet.Accounts`.
+- `lib/cadet_web`: the web interface. `router.ex` maps each route to an action of a controller (`controllers`, and `admin_controllers` for staff), and the views (`views`, `admin_views`) turn the result into JSON.
+- `test`: the tests, laid out like `lib`.
+
+For example, a login is a `POST` to `/v2/auth/login`, which the router gives to `AuthController.create`. That signs the user in through `Cadet.Accounts`, and answers with tokens.
+
+## Adding an endpoint
+
+1. **Route:** add it to `lib/cadet_web/router.ex`, in the scope whose pipelines give it the access it needs. There are two scopes under `/v2/courses/:course_id/admin`: the one with `:ensure_staff` admits the roles `staff` and `admin`, and the one with `:ensure_admin` only `admin`, for what could cause substantial damage (the asset routes, for example).
+2. **Controller:** name it in the plural if it is a noun (`NotificationsController`); a controller for staff starts with `Admin` (`AdminAssetsController`). An endpoint that is not for staff must itself check whose data it returns: most return only the user's own, while some, such as the leaderboard, show the whole course.
+3. **Description:** describe the action with `swagger_path` and its schemas with `swagger_definitions`, as in `lib/cadet_web/controllers/notifications_controller.ex`. Write parameters in paths as `{courseId}`, and keep the summary short, without a full stop. The [API reference](https://docs.sourceacademy.org/backend/) is made from these, and `test/cadet_web/api_description_test.exs` fails if a route has no description.
+4. **Tests:** cover who is allowed and who is not, the expected behaviour, and invalid requests (missing or wrong parameters). Say the request and the kind of user in the description of a test, for example `describe "DELETE /:assessment_id, unauthenticated"`.
+
+## Authentication providers
+
+The identity providers that users can sign in with are listed under `identity_providers` in the configuration:
+
+- in development, `config/dev.secrets.exs` (see [`config/dev.secrets.exs.example`](../config/dev.secrets.exs.example));
+- in a deployed release, `/etc/cadet.exs`, or the file that the environment variable `CONFIG` names (see [`config/cadet.exs.example`](../config/cadet.exs.example)).
+
+The kinds are in `lib/cadet/auth/providers`:
+
+- `OpenID`: any OpenID Connect provider, with a claim extractor that reads the username from the provider's token
+- `ADFS`
+- `GitHub`
+- `Config`: fixed test users, for development
+
+A new kind of provider implements the `Cadet.Auth.Provider` behaviour. For another OpenID Connect provider, a claim extractor is usually enough.
+
 ## Local development with MQTT
 
 Only needed to test remote execution with [Sling](https://github.com/source-academy/sling). In addition to the [developer setup](../README.md#developer-setup):
