@@ -41,7 +41,7 @@ mix credo
 
 ## Documentation
 
-- [Working on the backend](docs/development.md): MQTT for Sling, access tokens, the style guide, deployment, migrations and the entity-relationship diagram.
+- [Working on the backend](docs/development.md): the layout of the code, adding endpoints, authentication, MQTT for Sling, access tokens, the style guide, deployment, migrations and the entity-relationship diagram.
 - [Source Academy documentation](https://docs.sourceacademy.org).
 
 ## License
