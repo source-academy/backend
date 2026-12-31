@@ -1,37 +1,33 @@
 defmodule Cadet.AICommentsTest do
   use Cadet.DataCase
 
-  alias Cadet.AIComments
+  alias Cadet.{AIComments, Repo}
+  alias Cadet.AIComments.AICommentVersion
+  alias Ecto.Adapters.SQL.Sandbox
 
-  defp insert_answer do
-    assessment = insert(:assessment, %{is_published: true})
-    student = insert(:course_registration, %{role: :student})
-    submission = insert(:submission, %{student: student, assessment: assessment})
-    question = insert(:programming_question, %{assessment: assessment})
+  setup do
+    course = insert(:course)
+    assessment = insert(:assessment, course: course)
+    submission = insert(:submission, assessment: assessment)
+    question = insert(:programming_question, assessment: assessment)
+    answer = insert(:answer, submission: submission, question: question)
+    editor = insert(:user)
 
-    insert(:answer, %{submission: submission, question: question})
-  end
+    {:ok, ai_comment} =
+      AIComments.create_ai_comment(%{
+        answer_id: answer.id,
+        raw_prompt: "prompt",
+        answers_json: "[]",
+        response: "Original 0|||Original 1|||Original 2"
+      })
 
-  defp insert_comment(attrs) do
-    answer = insert_answer()
-
-    {:ok, comment} =
-      AIComments.create_ai_comment(
-        Map.merge(
-          %{answer_id: answer.id, raw_prompt: "prompt", answers_json: "[]"},
-          attrs
-        )
-      )
-
-    {answer, comment}
+    {:ok, answer: answer, ai_comment: ai_comment, editor: editor}
   end
 
   describe "get_ai_comment/1" do
-    test "returns the comment" do
-      {_answer, comment} = insert_comment(%{})
-
-      assert {:ok, %{id: id}} = AIComments.get_ai_comment(comment.id)
-      assert id == comment.id
+    test "returns the comment", %{ai_comment: ai_comment} do
+      assert {:ok, %{id: id}} = AIComments.get_ai_comment(ai_comment.id)
+      assert id == ai_comment.id
     end
 
     test "returns :not_found for an unknown id" do
@@ -41,17 +37,21 @@ defmodule Cadet.AICommentsTest do
 
   describe "get_latest_ai_comment/1" do
     test "returns nil when the answer has no comment log" do
-      answer = insert_answer()
+      course = insert(:course)
+      assessment = insert(:assessment, course: course)
+      submission = insert(:submission, assessment: assessment)
+      question = insert(:programming_question, assessment: assessment)
+      other_answer = insert(:answer, submission: submission, question: question)
 
-      assert AIComments.get_latest_ai_comment(answer.id) == nil
+      assert AIComments.get_latest_ai_comment(other_answer.id) == nil
     end
   end
 
   describe "update_ai_comment/2" do
-    test "updates the log entry" do
-      {_answer, comment} = insert_comment(%{})
+    test "updates the log entry", %{ai_comment: ai_comment} do
+      assert {:ok, updated} =
+               AIComments.update_ai_comment(ai_comment.id, %{response: "A response"})
 
-      assert {:ok, updated} = AIComments.update_ai_comment(comment.id, %{response: "A response"})
       assert updated.response == "A response"
     end
 
@@ -60,22 +60,99 @@ defmodule Cadet.AICommentsTest do
     end
   end
 
-  describe "update_final_comment/2" do
-    test "writes the final comment onto the latest log entry" do
-      {answer, comment} = insert_comment(%{})
+  test "creates distinct version numbers for concurrent edits", %{
+    ai_comment: ai_comment,
+    editor: editor
+  } do
+    parent = self()
 
-      assert {:ok, updated} = AIComments.update_final_comment(answer.id, "Looks good.")
-      assert updated.id == comment.id
-      assert updated.final_comment == "Looks good."
+    create_version = fn content ->
+      Sandbox.allow(Repo, parent, self())
+      AIComments.create_comment_version(ai_comment.id, 0, content, editor.id)
     end
 
-    # A grader who never used AI-assisted commenting has no log row to attach the final comment
-    # to. Treating that as an error surfaced as a 422 when they saved an ordinary grade, so the
-    # absence is a no-op success instead.
-    test "is a no-op success when the answer has no AI comment log" do
-      answer = insert_answer()
+    task_1 = Task.async(fn -> create_version.("first edit") end)
+    task_2 = Task.async(fn -> create_version.("second edit") end)
 
-      assert {:ok, nil} = AIComments.update_final_comment(answer.id, "Looks good.")
-    end
+    assert {:ok, _} = Task.await(task_1, 5_000)
+    assert {:ok, _} = Task.await(task_2, 5_000)
+
+    versions =
+      Repo.all(
+        from(v in AICommentVersion,
+          where: v.ai_comment_id == ^ai_comment.id and v.comment_index == 0,
+          order_by: [asc: v.version_number]
+        )
+      )
+
+    assert Enum.map(versions, & &1.version_number) == [1, 2]
+    assert Enum.sort(Enum.map(versions, & &1.content)) == ["first edit", "second edit"]
+  end
+
+  test "save_chosen_comments skips duplicate versions and records reverts to original text", %{
+    answer: answer,
+    ai_comment: ai_comment,
+    editor: editor
+  } do
+    assert {:ok, saved} =
+             AIComments.save_chosen_comments(
+               answer.id,
+               %{"selectedIndices" => [2, 0, 0], "edits" => %{"0" => "Edited 0"}},
+               editor.id
+             )
+
+    assert saved.selected_indices == [0, 2]
+    assert saved.finalized_by_id == editor.id
+    assert length(AIComments.get_comment_versions(ai_comment.id)) == 1
+
+    # Saving identical edits again does not insert duplicate versions
+    assert {:ok, _} =
+             AIComments.save_chosen_comments(
+               answer.id,
+               %{"selectedIndices" => [0, 2], "edits" => %{"0" => "Edited 0"}},
+               editor.id
+             )
+
+    assert length(AIComments.get_comment_versions(ai_comment.id)) == 1
+
+    # Reverting index 0 back to original text (omitting it from edits) records a new version
+    assert {:ok, _} =
+             AIComments.save_chosen_comments(
+               answer.id,
+               %{"selectedIndices" => [0, 2], "edits" => %{}},
+               editor.id
+             )
+
+    latest = AIComments.get_latest_version(ai_comment.id, 0)
+    assert latest.version_number == 2
+    assert latest.content == "Original 0"
+    assert AIComments.get_latest_versions(ai_comment.id, [0, 2]) == %{0 => "Original 0"}
+    assert AIComments.get_latest_versions(ai_comment.id, []) == %{}
+  end
+
+  test "replace_ai_comment clears stale selected_indices and edit versions", %{
+    answer: answer,
+    ai_comment: ai_comment,
+    editor: editor
+  } do
+    assert {:ok, _} =
+             AIComments.save_chosen_comments(
+               answer.id,
+               %{"selected_indices" => [0], "edits" => %{"0" => "Edited 0"}},
+               editor.id
+             )
+
+    assert {:ok, replaced} =
+             AIComments.replace_ai_comment(ai_comment.id, %{
+               raw_prompt: "prompt2",
+               answers_json: "[]",
+               response: "New 0|||New 1"
+             })
+
+    assert replaced.response == "New 0|||New 1"
+    assert replaced.selected_indices == []
+    assert replaced.finalized_by_id == nil
+    assert replaced.finalized_at == nil
+    assert AIComments.get_comment_versions(ai_comment.id) == []
   end
 end

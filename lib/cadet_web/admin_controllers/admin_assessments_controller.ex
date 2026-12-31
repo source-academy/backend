@@ -70,7 +70,7 @@ defmodule CadetWeb.AdminAssessmentsController do
   end
 
   def delete(conn, %{"course_id" => course_id, "assessmentid" => assessment_id}) do
-    with {:same_course, true} <- {:same_course, is_same_course(course_id, assessment_id)},
+    with {:same_course, true} <- {:same_course, same_course?(course_id, assessment_id)},
          {:ok, _} <- Assessments.delete_assessment(assessment_id) do
       text(conn, "OK")
     else
@@ -168,7 +168,7 @@ defmodule CadetWeb.AdminAssessmentsController do
   # access) then looks up its voting question, invoking `on_voting_question` with
   # the question when one is found.
   defp with_contest_voting_question(conn, course_id, assessment_id, on_voting_question) do
-    if is_same_course(course_id, assessment_id) do
+    if same_course?(course_id, assessment_id) do
       voting_question =
         Question
         |> where(type: :voting)
@@ -204,7 +204,7 @@ defmodule CadetWeb.AdminAssessmentsController do
     end
   end
 
-  defp is_same_course(course_id, assessment_id) do
+  defp same_course?(course_id, assessment_id) do
     Assessment
     |> where(id: ^assessment_id)
     |> where(course_id: ^course_id)

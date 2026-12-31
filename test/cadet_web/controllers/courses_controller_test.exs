@@ -332,6 +332,26 @@ defmodule CadetWeb.CoursesControllerTest do
   end
 
   describe "GET /v2/courses/course_id/config" do
+    for {role, input_cost, output_cost} <- [{:student, nil, nil}, {:staff, 1.5, 6.0}] do
+      @tag authenticate: role
+      test "shows LLM cost rates to staff only, as #{role}", %{conn: conn} do
+        course = Repo.get!(Course, conn.assigns.course_id)
+
+        course
+        |> Ecto.Changeset.change(
+          llm_input_cost: Decimal.new("1.5"),
+          llm_output_cost: Decimal.new("6")
+        )
+        |> Repo.update!()
+
+        config =
+          conn |> get(build_url_config(course.id)) |> json_response(200) |> Map.get("config")
+
+        assert config["llmInputCost"] == unquote(input_cost)
+        assert config["llmOutputCost"] == unquote(output_cost)
+      end
+    end
+
     @tag authenticate: :student
     test "succeeds", %{conn: conn} do
       course_id = conn.assigns[:course_id]
@@ -351,11 +371,50 @@ defmodule CadetWeb.CoursesControllerTest do
                  "enableGame" => true,
                  "enableAchievements" => true,
                  "enableStories" => false,
+                 "hasLlmContent" => false,
                  "sourceChapter" => 1,
                  "sourceVariant" => "default",
                  "moduleHelpText" => "Help Text",
                  "languageConfig" => nil,
                  "assessmentTypes" => ["Missions", "Quests", "Paths"]
+               }
+             } = resp
+    end
+
+    @tag authenticate: :student
+    test "returns hasLlmContent true when assessment has non-empty llm_assessment_prompt", %{
+      conn: conn
+    } do
+      course_id = conn.assigns[:course_id]
+      course = Repo.get(Course, course_id)
+
+      insert(:assessment, course: course, llm_assessment_prompt: "Use this grading rubric")
+
+      resp = conn |> get(build_url_config(course_id)) |> json_response(200)
+
+      assert %{
+               "config" => %{
+                 "hasLlmContent" => true
+               }
+             } = resp
+    end
+
+    @tag authenticate: :student
+    test "returns hasLlmContent true when any question has non-empty llm_prompt", %{conn: conn} do
+      course_id = conn.assigns[:course_id]
+      course = Repo.get(Course, course_id)
+      assessment = insert(:assessment, course: course, llm_assessment_prompt: nil)
+
+      insert(:question,
+        assessment: assessment,
+        question: build(:programming_question_content, llm_prompt: "Provide AI feedback")
+      )
+
+      resp = conn |> get(build_url_config(course_id)) |> json_response(200)
+
+      assert %{
+               "config" => %{
+                 "hasLlmContent" => true
                }
              } = resp
     end

@@ -85,7 +85,8 @@ defmodule CadetWeb.AssessmentsControllerTest do
               "hasTokenCounter" => &1.has_token_counter,
               "isVotingPublished" => false,
               "hoursBeforeEarlyXpDecay" => &1.config.hours_before_early_xp_decay,
-              "isAutosaveEnabled" => &1.is_autosave_enabled
+              "isAutosaveEnabled" => &1.is_autosave_enabled,
+              "isLlmGraded" => &1.has_llm_questions || &1.llm_assessment_prompt not in [nil, ""]
             }
           )
 
@@ -130,6 +131,32 @@ defmodule CadetWeb.AssessmentsControllerTest do
   end
 
   describe "GET /, student only" do
+    test "does not expose LLM usage or cost of LLM-graded assessments", %{
+      conn: conn,
+      courses: %{course1: course1},
+      role_crs: %{student: student},
+      assessments: assessments
+    } do
+      for {_type, %{assessment: assessment}} <- assessments do
+        assessment
+        |> Assessment.changeset(%{llm_assessment_prompt: "Grade this"})
+        |> Repo.update!()
+      end
+
+      overviews =
+        conn
+        |> sign_in(student.user)
+        |> get(build_url(course1.id))
+        |> json_response(200)
+
+      assert overviews != []
+
+      for overview <- overviews do
+        assert overview["isLlmGraded"]
+        refute Enum.any?(Map.keys(overview), &String.starts_with?(&1, "llm"))
+      end
+    end
+
     test "does not render unpublished assessments", %{
       conn: conn,
       courses: %{course1: course1},
@@ -177,7 +204,8 @@ defmodule CadetWeb.AssessmentsControllerTest do
             "hasTokenCounter" => &1.has_token_counter,
             "isVotingPublished" => false,
             "hoursBeforeEarlyXpDecay" => &1.config.hours_before_early_xp_decay,
-            "isAutosaveEnabled" => true
+            "isAutosaveEnabled" => true,
+            "isLlmGraded" => &1.has_llm_questions || &1.llm_assessment_prompt not in [nil, ""]
           }
         )
 
@@ -300,7 +328,8 @@ defmodule CadetWeb.AssessmentsControllerTest do
                   false
                 else
                   &1.is_published
-                end
+                end,
+              "isLlmGraded" => &1.has_llm_questions || &1.llm_assessment_prompt not in [nil, ""]
             }
           )
 
@@ -2043,7 +2072,7 @@ defmodule CadetWeb.AssessmentsControllerTest do
   defp build_url_unlock(course_id, assessment_id),
     do: "/v2/courses/#{course_id}/assessments/#{assessment_id}/unlock"
 
-  defp build_popular_leaderboard_url(course_id, assessment_id, params \\ %{}) do
+  defp build_popular_leaderboard_url(course_id, assessment_id, params) do
     base_url = "#{build_url(course_id, assessment_id)}/contest_popular_leaderboard"
 
     if params != %{} do
@@ -2054,7 +2083,7 @@ defmodule CadetWeb.AssessmentsControllerTest do
     end
   end
 
-  defp build_score_leaderboard_url(course_id, assessment_id, params \\ %{}) do
+  defp build_score_leaderboard_url(course_id, assessment_id, params) do
     base_url = "#{build_url(course_id, assessment_id)}/contest_score_leaderboard"
 
     if params != %{} do

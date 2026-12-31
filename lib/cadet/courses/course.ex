@@ -23,6 +23,8 @@ defmodule Cadet.Courses.Course do
           llm_api_key: String.t() | nil,
           llm_model: String.t() | nil,
           llm_api_url: String.t() | nil,
+          llm_input_cost: Decimal.t() | nil,
+          llm_output_cost: Decimal.t() | nil,
           llm_course_level_prompt: String.t() | nil,
           pixelbot_routing_prompt: String.t() | nil,
           pixelbot_answer_prompt: String.t() | nil,
@@ -31,7 +33,9 @@ defmodule Cadet.Courses.Course do
           source_variant: String.t(),
           module_help_text: String.t(),
           language_config: map() | nil,
-          assets_prefix: String.t() | nil
+          assets_prefix: String.t() | nil,
+          has_llm_content: boolean(),
+          assessment_configs: [String.t()]
         }
 
   schema "courses" do
@@ -50,6 +54,8 @@ defmodule Cadet.Courses.Course do
     field(:llm_api_key, :string, default: nil)
     field(:llm_model, :string, default: nil)
     field(:llm_api_url, :string, default: nil)
+    field(:llm_input_cost, :decimal, default: nil)
+    field(:llm_output_cost, :decimal, default: nil)
     field(:llm_course_level_prompt, :string, default: nil)
     field(:pixelbot_routing_prompt, :string, default: nil)
     field(:pixelbot_answer_prompt, :string, default: nil)
@@ -62,6 +68,12 @@ defmodule Cadet.Courses.Course do
     # for now, only settable from database
     field(:assets_prefix, :string, default: nil)
 
+    # Virtual field computed at runtime based on assessments in course
+    field(:has_llm_content, :boolean, virtual: true, default: false)
+
+    # Virtual field populated at runtime by get_course_config/1
+    field(:assessment_configs, {:array, :string}, virtual: true, default: [])
+
     has_many(:assessment_config, AssessmentConfig)
 
     timestamps()
@@ -69,12 +81,14 @@ defmodule Cadet.Courses.Course do
 
   @required_fields ~w(course_name viewable enable_game
     enable_achievements enable_overall_leaderboard enable_contest_leaderboard top_leaderboard_display top_contest_leaderboard_display enable_stories source_chapter source_variant)a
-  @optional_fields ~w(course_short_name module_help_text enable_llm_grading enable_pixelbot llm_api_key llm_model llm_api_url llm_course_level_prompt pixelbot_routing_prompt pixelbot_answer_prompt feedback_url language_config)a
+  @optional_fields ~w(course_short_name module_help_text enable_llm_grading enable_pixelbot llm_api_key llm_model llm_api_url llm_input_cost llm_output_cost llm_course_level_prompt pixelbot_routing_prompt pixelbot_answer_prompt feedback_url language_config)a
 
   def changeset(course, params) do
     course
     |> cast(params, @required_fields ++ @optional_fields)
     |> validate_required(@required_fields)
+    |> validate_number(:llm_input_cost, greater_than_or_equal_to: 0)
+    |> validate_number(:llm_output_cost, greater_than_or_equal_to: 0)
     |> validate_sublanguage_combination(params)
     |> validate_language_config()
     |> put_encrypted_llm_api_key()

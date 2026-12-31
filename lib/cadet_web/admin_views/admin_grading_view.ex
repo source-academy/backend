@@ -1,6 +1,7 @@
 defmodule CadetWeb.AdminGradingView do
   use CadetWeb, :view
 
+  alias Cadet.AIComments
   import CadetWeb.AssessmentsHelpers
   alias CadetWeb.AICodeAnalysisController
 
@@ -172,15 +173,36 @@ defmodule CadetWeb.AdminGradingView do
   end
 
   defp extract_ai_comments_per_answer(id, ai_comments) do
-    matching_comment =
+    latest_comment =
       ai_comments
-      # Equivalent to fn comment -> comment.question_id == question_id end
-      |> Enum.find(&(&1.answer_id == id))
+      |> Enum.filter(&(&1.answer_id == id))
+      |> case do
+        [] -> nil
+        comments -> Enum.max_by(comments, & &1.inserted_at, NaiveDateTime)
+      end
 
-    case matching_comment do
-      nil -> nil
-      comment -> %{response: comment.response, insertedAt: comment.inserted_at}
+    case latest_comment do
+      nil ->
+        nil
+
+      comment ->
+        selected_indices = comment.selected_indices || []
+
+        %{
+          response: comment.response,
+          insertedAt: comment.inserted_at,
+          selectedIndices: selected_indices,
+          selectedEdits: latest_edits(comment.versions, selected_indices),
+          responseRevision: AIComments.response_revision(comment.response)
+        }
     end
+  end
+
+  defp latest_edits(versions, selected_indices) do
+    versions
+    |> Enum.filter(&(&1.comment_index in selected_indices))
+    |> Enum.sort_by(& &1.version_number)
+    |> Map.new(&{&1.comment_index, &1.content})
   end
 
   defp extract_student_data(nil), do: %{}
@@ -221,7 +243,13 @@ defmodule CadetWeb.AdminGradingView do
   end
 
   defp build_prompts(answer, course, assessment) do
-    if course.enable_llm_grading do
+    question_prompt =
+      Map.get(answer.question.question, "llm_prompt") ||
+        Map.get(answer.question.question, :llm_prompt)
+
+    if course.enable_llm_grading &&
+         present_prompt?(assessment.llm_assessment_prompt) &&
+         present_prompt?(question_prompt) do
       AICodeAnalysisController.create_final_messages(
         course.llm_course_level_prompt,
         assessment.llm_assessment_prompt,
@@ -231,6 +259,9 @@ defmodule CadetWeb.AdminGradingView do
       []
     end
   end
+
+  defp present_prompt?(value) when is_binary(value), do: String.trim(value) != ""
+  defp present_prompt?(_), do: false
 
   defp build_grade(answer = %{grader: grader}) do
     transform_map_for_view(answer, %{

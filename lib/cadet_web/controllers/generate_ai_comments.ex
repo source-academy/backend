@@ -3,49 +3,29 @@ defmodule CadetWeb.AICodeAnalysisController do
   use PhoenixSwagger
   require Logger
 
-  alias Cadet.{Assessments, AIComments, Courses}
+  alias Cadet.{AIComments, Assessments, Courses, LLMStats}
   alias CadetWeb.AICommentsHelpers
 
-  # For logging outputs to both database and file
-  defp save_comment(answer_id, raw_prompt, answers_json, response, error \\ nil) do
-    # Log to database
-    attrs = %{
-      answer_id: answer_id,
-      raw_prompt: raw_prompt,
-      answers_json: answers_json,
-      response: response,
-      error: error
-    }
+  defp save_generation(answer, [system_message, user_message], result) do
+    attrs =
+      Map.merge(
+        %{
+          answer_id: answer.id,
+          raw_prompt: system_message.content,
+          answers_json: user_message.content,
+          response: nil,
+          error: nil
+        },
+        result
+      )
 
-    # Check if a comment already exists for the given answer_id
-    case AIComments.get_latest_ai_comment(answer_id) do
-      nil ->
-        # If no existing comment, create a new one
-        case AIComments.create_ai_comment(attrs) do
-          {:ok, comment} ->
-            {:ok, comment}
+    case AIComments.save_generation(answer, attrs) do
+      {:ok, comment} ->
+        {:ok, comment}
 
-          {:error, changeset} ->
-            Logger.error("Failed to log AI comment to database: #{inspect(changeset.errors)}")
-            {:error, changeset}
-        end
-
-      existing_comment ->
-        # Convert the existing comment struct to a map before merging
-        updated_attrs = Map.merge(Map.from_struct(existing_comment), attrs)
-
-        case AIComments.update_ai_comment(existing_comment.id, updated_attrs) do
-          {:error, :not_found} ->
-            Logger.error("AI comment to update not found in database")
-            {:error, :not_found}
-
-          {:ok, updated_comment} ->
-            {:ok, updated_comment}
-
-          {:error, changeset} ->
-            Logger.error("Failed to update AI comment in database: #{inspect(changeset.errors)}")
-            {:error, changeset}
-        end
+      {:error, reason} ->
+        Logger.error("Failed to save AI comments for answer_id=#{answer.id}: #{inspect(reason)}")
+        {:error, reason}
     end
   end
 
@@ -81,8 +61,9 @@ defmodule CadetWeb.AICodeAnalysisController do
         "course_id" => course_id
       })
       when is_ecto_id(answer_id) do
-    with {answer_id_parsed, ""} <- Integer.parse(answer_id),
-         {:ok, course} <- Courses.get_course_config(course_id),
+    with {:ok, answer_id_parsed} <- parse_answer_id(answer_id),
+         {:ok, course_id_parsed} <- parse_course_id(course_id),
+         {:ok, course} <- Courses.get_course_config(course_id_parsed),
          {:ok} <- ensure_llm_enabled(course),
          {:ok, key} <- AICommentsHelpers.decrypt_llm_api_key(course.llm_api_key),
          {:ok} <-
@@ -102,14 +83,20 @@ defmodule CadetWeb.AICodeAnalysisController do
           llm_model: course.llm_model,
           llm_api_url: course.llm_api_url,
           course_prompt: course.llm_course_level_prompt,
-          assessment_prompt: Assessments.get_llm_assessment_prompt(answer.question_id)
+          assessment_prompt: Assessments.get_llm_assessment_prompt(answer.question_id),
+          course_id: course_id_parsed
         }
       )
     else
-      :error ->
+      {:error, :invalid_answer_id} ->
         conn
         |> put_status(:bad_request)
         |> text("Invalid question ID format")
+
+      {:error, :invalid_course_id} ->
+        conn
+        |> put_status(:bad_request)
+        |> text("Invalid course ID format")
 
       {:decrypt_error, _err} ->
         conn
@@ -199,7 +186,8 @@ defmodule CadetWeb.AICodeAnalysisController do
            llm_model: llm_model,
            llm_api_url: llm_api_url,
            course_prompt: course_prompt,
-           assessment_prompt: assessment_prompt
+           assessment_prompt: assessment_prompt,
+           course_id: course_id
          }
        ) do
     # Combine prompts if llm_prompt exists
@@ -226,44 +214,28 @@ defmodule CadetWeb.AICodeAnalysisController do
              recv_timeout: 60_000
            ]
          }) do
-      {:ok, %{choices: [%{"message" => %{"content" => content}} | _]}} ->
-        save_comment(
-          answer.id,
-          Enum.at(final_messages, 0).content,
-          Enum.at(final_messages, 1).content,
-          content
+      {:ok, response = %{choices: [%{"message" => %{"content" => content}} | _]}}
+      when is_binary(content) ->
+        record_token_cost(answer, Map.get(response, :usage))
+
+        send_generated_comments(
+          conn,
+          answer,
+          course_id,
+          final_messages,
+          AIComments.split_comments(content)
         )
 
-        comments_list = String.split(content, "|||")
-
-        filtered_comments =
-          Enum.filter(comments_list, fn comment ->
-            String.trim(comment) != ""
-          end)
-
-        json(conn, %{"comments" => filtered_comments})
-
-      {:ok, other} ->
-        save_comment(
-          answer.id,
-          Enum.at(final_messages, 0).content,
-          Enum.at(final_messages, 1).content,
-          Jason.encode!(other),
-          "Unexpected JSON shape"
-        )
+      {:ok, response} ->
+        Logger.error("Unexpected LLM response format: #{inspect(response)}")
+        save_generation(answer, final_messages, %{error: "Unexpected JSON shape"})
 
         conn
         |> put_status(:bad_gateway)
         |> text("Unexpected response format from LLM")
 
       {:error, reason} ->
-        save_comment(
-          answer.id,
-          Enum.at(final_messages, 0).content,
-          Enum.at(final_messages, 1).content,
-          nil,
-          inspect(reason)
-        )
+        save_generation(answer, final_messages, %{error: inspect(reason)})
 
         conn
         |> put_status(:internal_server_error)
@@ -271,21 +243,81 @@ defmodule CadetWeb.AICodeAnalysisController do
     end
   end
 
-  @doc """
-  Saves the final comment chosen for a submission.
-  """
-  def save_final_comment(conn, %{
-        "answer_id" => answer_id,
-        "comment" => comment
-      }) do
-    case AIComments.update_final_comment(answer_id, comment) do
-      {:ok, _updated_comment} ->
-        json(conn, %{"status" => "success"})
+  defp send_generated_comments(conn, answer, _course_id, final_messages, []) do
+    save_generation(answer, final_messages, %{error: "Empty response"})
 
-      {:error, _changeset} ->
+    conn
+    |> put_status(:bad_gateway)
+    |> text("LLM returned no comments")
+  end
+
+  defp send_generated_comments(conn, answer, course_id, final_messages, comments) do
+    case save_generation(answer, final_messages, %{response: Enum.join(comments, "|||")}) do
+      {:ok, saved} ->
+        log_usage(conn, answer, course_id)
+
+        json(conn, %{
+          "comments" => comments,
+          "responseRevision" => AIComments.response_revision(saved.response)
+        })
+
+      {:error, :submission_changed} ->
         conn
-        |> put_status(:unprocessable_entity)
-        |> text("Failed to save final comment")
+        |> put_status(:conflict)
+        |> text("Submission was unsubmitted while comments were being generated")
+
+      {:error, _reason} ->
+        conn
+        |> put_status(:internal_server_error)
+        |> text("Failed to save generated comments")
+    end
+  end
+
+  # A failure to record usage must not stop the grader from getting the comments.
+  defp record_token_cost(answer, usage) do
+    if is_nil(usage) do
+      Logger.warning("LLM API response missing usage field for answer_id=#{answer.id}")
+    else
+      Assessments.update_llm_usage_and_cost(answer.question.assessment_id, usage)
+    end
+  end
+
+  defp log_usage(conn, answer, course_id) do
+    usage_attrs = %{
+      course_id: course_id,
+      assessment_id: answer.question.assessment_id,
+      question_id: answer.question_id,
+      answer_id: answer.id,
+      submission_id: answer.submission_id,
+      user_id: conn.assigns.course_reg.user_id
+    }
+
+    case LLMStats.log_usage(usage_attrs) do
+      {:ok, _usage_log} ->
+        :ok
+
+      {:error, changeset} ->
+        Logger.error(
+          "Failed to log LLM usage to database: #{inspect(changeset.errors)} attrs=#{inspect(usage_attrs)}"
+        )
+    end
+  end
+
+  defp parse_answer_id(answer_id) when is_integer(answer_id), do: {:ok, answer_id}
+
+  defp parse_answer_id(answer_id) when is_binary(answer_id) do
+    case Integer.parse(answer_id) do
+      {parsed, ""} -> {:ok, parsed}
+      _ -> {:error, :invalid_answer_id}
+    end
+  end
+
+  defp parse_course_id(course_id) when is_integer(course_id), do: {:ok, course_id}
+
+  defp parse_course_id(course_id) when is_binary(course_id) do
+    case Integer.parse(course_id) do
+      {parsed, ""} -> {:ok, parsed}
+      _ -> {:error, :invalid_course_id}
     end
   end
 
@@ -309,38 +341,8 @@ defmodule CadetWeb.AICodeAnalysisController do
     response(401, "Unauthorized")
     response(403, "Forbidden")
     response(403, "LLM grading is not enabled for this course")
-  end
-
-  swagger_path :save_final_comment do
-    post("/courses/{course_id}/admin/save-final-comment/{answer_id}")
-
-    summary("Save the final comment chosen for a submission.")
-
-    security([%{JWT: []}])
-
-    consumes("application/json")
-    produces("application/json")
-
-    parameters do
-      course_id(:path, :integer, "course id", required: true)
-      answer_id(:path, :integer, "answer id", required: true)
-
-      body(
-        :body,
-        Schema.new do
-          properties do
-            comment(:string, "The final comment to save", required: true)
-          end
-        end,
-        "Request body",
-        required: true
-      )
-    end
-
-    response(200, "OK", Schema.ref(:SaveFinalComment))
-    response(400, "Invalid or missing parameter(s)")
-    response(401, "Unauthorized")
-    response(403, "Forbidden")
+    response(409, "Submission was unsubmitted while comments were being generated")
+    response(502, "Unexpected or empty response from LLM")
   end
 
   def swagger_definitions do
@@ -349,12 +351,7 @@ defmodule CadetWeb.AICodeAnalysisController do
         swagger_schema do
           properties do
             comments(schema_array(:string), "AI-generated comments on the submission answers")
-          end
-        end,
-      SaveFinalComment:
-        swagger_schema do
-          properties do
-            status(:string, "Status of the operation")
+            responseRevision(:string, "Identifies the generated response when saving a selection")
           end
         end
     }

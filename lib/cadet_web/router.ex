@@ -259,11 +259,12 @@ defmodule CadetWeb.Router do
       :autograde_answer
     )
 
-    post(
-      "/save-final-comment/:answer_id",
-      AICodeAnalysisController,
-      :save_final_comment
-    )
+    # LLM Statistics & Feedback (per-assessment)
+    get("/llm-stats", AdminLLMStatsController, :course_stats)
+    get("/llm-stats/:assessmentid", AdminLLMStatsController, :assessment_stats)
+    get("/llm-stats/:assessmentid/feedback", AdminLLMStatsController, :get_feedback)
+    post("/llm-stats/:assessmentid/feedback", AdminLLMStatsController, :submit_feedback)
+    get("/llm-stats/:assessmentid/:questionid", AdminLLMStatsController, :question_stats)
 
     get("/users", AdminUserController, :index)
     get("/users/teamformation", AdminUserController, :get_students)
@@ -339,8 +340,21 @@ defmodule CadetWeb.Router do
   defp assign_course(conn, _opts) do
     course_id = conn.path_params["course_id"]
 
+    parsed_course_id =
+      case Integer.parse(to_string(course_id)) do
+        {id, ""} -> id
+        _ -> nil
+      end
+
     course_reg =
-      Cadet.Accounts.CourseRegistrations.get_user_record(conn.assigns.current_user.id, course_id)
+      if is_nil(parsed_course_id) do
+        nil
+      else
+        Cadet.Accounts.CourseRegistrations.get_user_record(
+          conn.assigns.current_user.id,
+          parsed_course_id
+        )
+      end
 
     case course_reg do
       nil -> conn |> send_resp(403, "Forbidden") |> halt()

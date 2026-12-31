@@ -4,7 +4,7 @@ defmodule Cadet.Assessments do
   missions, sidequests, paths, etc.
   """
   use Cadet, [:context, :display]
-  alias Cadet.CourseScope
+  alias Cadet.{AIComments, CourseScope}
   alias Cadet.Incentives.{Achievement, Achievements, GoalProgress}
   import Ecto.Query
 
@@ -620,7 +620,7 @@ defmodule Cadet.Assessments do
     )
   end
 
-  defp is_voting_assigned(assessment_ids) do
+  defp voting_assigned?(assessment_ids) do
     Logger.debug("Checking if voting is assigned for assessment IDs: #{inspect(assessment_ids)}")
 
     voting_assigned_question_ids =
@@ -655,7 +655,7 @@ defmodule Cadet.Assessments do
     is_voting_assigned_map =
       assessments
       |> Enum.map(& &1.id)
-      |> is_voting_assigned()
+      |> voting_assigned?()
 
     Enum.map(assessments, fn a ->
       a = Map.put(a, :is_voting_published, Map.get(is_voting_assigned_map, a.id, false))
@@ -926,7 +926,7 @@ defmodule Cadet.Assessments do
     )
 
     if is_reassigning_voting do
-      if is_voting_published(assessment_id) do
+      if voting_published?(assessment_id) do
         Logger.info("Deleting existing submissions for assessment #{assessment_id}")
 
         Submission
@@ -971,7 +971,7 @@ defmodule Cadet.Assessments do
     end
   end
 
-  defp is_voting_published(assessment_id) do
+  defp voting_published?(assessment_id) do
     Logger.info("Checking if voting is published for assessment #{assessment_id}")
 
     voting_assigned_question_ids =
@@ -1492,7 +1492,16 @@ defmodule Cadet.Assessments do
     end
   end
 
+  @doc """
+  Deletes all AI comment logs associated with the given list of answer IDs.
+  """
+  def delete_comments_for_answers(answer_ids) when is_list(answer_ids) do
+    query = from(c in "ai_comment_logs", where: c.answer_id in ^answer_ids)
+    Repo.delete_all(query)
+  end
+
   @dialyzer {:nowarn_function, unsubmit_submission: 2, do_unsubmit_submission: 2}
+  @dialyzer {:nowarn_function, perform_unsubmit_transaction: 3}
   def unsubmit_submission(submission_id, cr = %CourseRegistration{})
       when is_ecto_id(submission_id) do
     with :ok <- CourseScope.check(:submission, submission_id, cr.course_id),
@@ -1501,32 +1510,80 @@ defmodule Cadet.Assessments do
 
   defp do_unsubmit_submission(
          submission_id,
-         cr = %CourseRegistration{id: course_reg_id, role: role}
+         cr = %CourseRegistration{id: course_reg_id}
        )
        when is_ecto_id(submission_id) do
     Logger.info("Unsubmitting submission #{submission_id} for user #{course_reg_id}")
 
+    case validate_unsubmit_submission(submission_id, cr) do
+      {:ok, submission} ->
+        perform_unsubmit_transaction(submission, submission_id, cr)
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  defp validate_unsubmit_submission(submission_id, cr = %CourseRegistration{role: role}) do
     submission =
       Submission
       |> join(:inner, [s], a in assoc(s, :assessment))
       |> preload([_, a], assessment: a)
       |> Repo.get(submission_id)
 
-    # allows staff to unsubmit own assessment
-    bypass = role in @bypass_closed_roles and submission.student_id == course_reg_id
-    Logger.info("Bypass restrictions: #{bypass}")
+    case is_map(submission) do
+      true ->
+        # allows staff to unsubmit own assessment
+        bypass = role in @bypass_closed_roles and submission.student_id == cr.id
 
-    with {:submission_found?, true} <- {:submission_found?, is_map(submission)},
-         {:is_open?, true} <- {:is_open?, bypass or is_open?(submission.assessment)},
-         {:status, :submitted} <- {:status, submission.status},
-         {:allowed_to_unsubmit?, true} <-
-           {:allowed_to_unsubmit?,
-            role == :admin or bypass or is_nil(submission.student_id) or
-              Cadet.Accounts.Query.avenger_of?(cr, submission.student_id)},
-         {:is_grading_published?, false} <-
-           {:is_grading_published?, submission.is_grading_published} do
-      Logger.info("All checks passed for unsubmitting submission #{submission_id}")
+        with {:is_open?, true} <- {:is_open?, bypass or open?(submission.assessment)},
+             {:status, :submitted} <- {:status, submission.status},
+             {:allowed_to_unsubmit?, true} <-
+               {:allowed_to_unsubmit?,
+                role == :admin or bypass or is_nil(submission.student_id) or
+                  Cadet.Accounts.Query.avenger_of?(cr, submission.student_id)},
+             {:is_grading_published?, false} <-
+               {:is_grading_published?, submission.is_grading_published} do
+          {:ok, submission}
+        else
+          {:is_open?, false} ->
+            Logger.error("Assessment for submission #{submission_id} is not open")
+            {:error, {:forbidden, "Assessment not open"}}
 
+          {:status, :attempting} ->
+            Logger.error("Submission #{submission_id} is still attempting")
+            {:error, {:bad_request, "Some questions have not been attempted"}}
+
+          {:status, :attempted} ->
+            Logger.error("Submission #{submission_id} has already been attempted")
+            {:error, {:bad_request, "Assessment has not been submitted"}}
+
+          {:allowed_to_unsubmit?, false} ->
+            Logger.error("User #{cr.id} is not allowed to unsubmit submission #{submission_id}")
+            {:error, {:forbidden, "Only Avenger of student or Admin is permitted to unsubmit"}}
+
+          {:is_grading_published?, true} ->
+            Logger.error("Grading for submission #{submission_id} has already been published")
+            {:error, {:forbidden, "Grading has not been unpublished"}}
+
+          _ ->
+            Logger.error(
+              "An unknown error occurred while unsubmitting submission #{submission_id}"
+            )
+
+            {:error, {:internal_server_error, "Please try again later."}}
+        end
+
+      false ->
+        Logger.error("Submission #{submission_id} not found")
+        {:error, {:not_found, "Submission not found"}}
+    end
+  end
+
+  defp perform_unsubmit_transaction(submission, submission_id, cr) do
+    Logger.info("All checks passed for unsubmitting submission #{submission_id}")
+
+    multi =
       Multi.new()
       |> Multi.run(
         :rollback_submission,
@@ -1537,7 +1594,7 @@ defmodule Cadet.Assessments do
           |> Submission.changeset(%{
             status: :attempted,
             xp_bonus: 0,
-            unsubmitted_by_id: course_reg_id,
+            unsubmitted_by_id: cr.id,
             unsubmitted_at: DateTime.utc_now()
           })
           |> Repo.update()
@@ -1576,88 +1633,77 @@ defmodule Cadet.Assessments do
           end
         end)
       end)
-      |> Repo.transaction()
+      |> Multi.run(:delete_ai_comments, fn _repo, _ ->
+        Logger.info("Deleting AI comments for submission #{submission_id}")
 
-      case submission.student_id do
-        # Team submission, handle notifications for team members
-        nil ->
-          Logger.info("Handling unsubmit notifications for team submission #{submission.id}")
-          team = Repo.get(Team, submission.team_id)
+        answer_ids =
+          Answer
+          |> where(submission_id: ^submission_id)
+          |> select([a], a.id)
+          |> Repo.all()
 
-          query =
-            from(t in Team,
-              join: tm in TeamMember,
-              on: t.id == tm.team_id,
-              join: cr in CourseRegistration,
-              on: tm.student_id == cr.id,
-              where: t.id == ^team.id,
-              select: cr.id
+        delete_comments_for_answers(answer_ids)
+        {:ok, nil}
+      end)
+
+    transaction_result = Repo.transaction(multi)
+
+    case transaction_result do
+      {:ok, _result} ->
+        Logger.info("Successfully unsubmitting submission #{submission_id}")
+
+        case submission.student_id do
+          # Team submission, handle notifications for team members
+          nil ->
+            Logger.info("Handling unsubmit notifications for team submission #{submission.id}")
+            team = Repo.get(Team, submission.team_id)
+
+            query =
+              from(t in Team,
+                join: tm in TeamMember,
+                on: t.id == tm.team_id,
+                join: cr in CourseRegistration,
+                on: tm.student_id == cr.id,
+                where: t.id == ^team.id,
+                select: cr.id
+              )
+
+            team_members = Repo.all(query)
+
+            Enum.each(team_members, fn tm_id ->
+              Logger.info("Sending unsubmit notification to team member #{tm_id}")
+
+              Notifications.handle_unsubmit_notifications(
+                submission.assessment.id,
+                Repo.get(CourseRegistration, tm_id)
+              )
+            end)
+
+          student_id ->
+            Logger.info(
+              "Handling unsubmit notifications for individual submission #{submission.id}"
             )
-
-          team_members = Repo.all(query)
-
-          Enum.each(team_members, fn tm_id ->
-            Logger.info("Sending unsubmit notification to team member #{tm_id}")
 
             Notifications.handle_unsubmit_notifications(
               submission.assessment.id,
-              Repo.get(CourseRegistration, tm_id)
+              Repo.get(CourseRegistration, student_id)
             )
-          end)
+        end
 
-        student_id ->
-          Logger.info(
-            "Handling unsubmit notifications for individual submission #{submission.id}"
-          )
+        Logger.info("Removing grading notifications for submission #{submission.id}")
 
-          Notifications.handle_unsubmit_notifications(
-            submission.assessment.id,
-            Repo.get(CourseRegistration, student_id)
-          )
-      end
+        # Remove grading notifications for submissions
+        Notification
+        |> where(submission_id: ^submission_id, type: :submitted)
+        |> select([n], n.id)
+        |> Repo.all()
+        |> Notifications.acknowledge(cr)
 
-      Logger.info("Removing grading notifications for submission #{submission.id}")
+        {:ok, nil}
 
-      # Remove grading notifications for submissions
-      Notification
-      |> where(submission_id: ^submission_id, type: :submitted)
-      |> select([n], n.id)
-      |> Repo.all()
-      |> Notifications.acknowledge(cr)
-
-      Logger.info("Successfully unsubmitting submission #{submission_id}")
-      {:ok, nil}
-    else
-      {:submission_found?, false} ->
-        Logger.error("Submission #{submission_id} not found")
-        {:error, {:not_found, "Submission not found"}}
-
-      {:is_open?, false} ->
-        Logger.error("Assessment for submission #{submission_id} is not open")
-        {:error, {:forbidden, "Assessment not open"}}
-
-      {:status, :attempting} ->
-        Logger.error("Submission #{submission_id} is still attempting")
-        {:error, {:bad_request, "Some questions have not been attempted"}}
-
-      {:status, :attempted} ->
-        Logger.error("Submission #{submission_id} has already been attempted")
-        {:error, {:bad_request, "Assessment has not been submitted"}}
-
-      {:allowed_to_unsubmit?, false} ->
-        Logger.error(
-          "User #{course_reg_id} is not allowed to unsubmit submission #{submission_id}"
-        )
-
-        {:error, {:forbidden, "Only Avenger of student or Admin is permitted to unsubmit"}}
-
-      {:is_grading_published?, true} ->
-        Logger.error("Grading for submission #{submission_id} has already been published")
-        {:error, {:forbidden, "Grading has not been unpublished"}}
-
-      _ ->
-        Logger.error("An unknown error occurred while unsubmitting submission #{submission_id}")
-        {:error, {:internal_server_error, "Please try again later."}}
+      {:error, _failed_operation, failed_value, _changes_so_far} ->
+        Logger.error("Failed to unsubmit submission #{submission_id}: #{inspect(failed_value)}")
+        {:error, {:internal_server_error, "Failed to unsubmit submission"}}
     end
   end
 
@@ -1705,7 +1751,7 @@ defmodule Cadet.Assessments do
     with {:status, :submitted} <- {:status, submission.status},
          {:is_manually_graded?, true} <-
            {:is_manually_graded?, submission.assessment.config.is_manually_graded},
-         {:fully_graded?, true} <- {:fully_graded?, is_fully_graded?(submission_id)},
+         {:fully_graded?, true} <- {:fully_graded?, fully_graded?(submission_id)},
          {:allowed_to_publish?, true} <-
            {:allowed_to_publish?,
             role == :admin or bypass or
@@ -3199,12 +3245,15 @@ defmodule Cadet.Assessments do
       |> join(:left, [..., tm], tms in assoc(tm, :student))
       |> join(:left, [..., tms], tmu in assoc(tms, :user))
       |> join(:left, [a, ...], ai in assoc(a, :ai_comments))
-      |> preload([_, q, ast, ac, g, gu, s, st, u, t, tm, tms, tmu, ai],
+      # Joined rather than fetched separately so that a response and its edits come from the
+      # same snapshot.
+      |> join(:left, [..., ai], v in assoc(ai, :versions))
+      |> preload([_, q, ast, ac, g, gu, s, st, u, t, tm, tms, tmu, ai, v],
         question: {q, assessment: {ast, config: ac}},
         grader: {g, user: gu},
         submission:
           {s, student: {st, user: u}, team: {t, team_members: {tm, student: {tms, user: tmu}}}},
-        ai_comments: ai
+        ai_comments: {ai, versions: v}
       )
 
     answers =
@@ -3232,7 +3281,7 @@ defmodule Cadet.Assessments do
     end
   end
 
-  defp is_fully_graded?(submission_id) do
+  defp fully_graded?(submission_id) do
     submission =
       Submission
       |> Repo.get_by(id: submission_id)
@@ -3253,7 +3302,7 @@ defmodule Cadet.Assessments do
     question_count == graded_count
   end
 
-  def is_fully_autograded?(submission_id) do
+  def fully_autograded?(submission_id) do
     submission =
       Submission
       |> Repo.get_by(id: submission_id)
@@ -3280,7 +3329,13 @@ defmodule Cadet.Assessments do
           CourseRegistration.t()
         ) ::
           {:ok, nil}
-          | {:error, {:forbidden | :bad_request | :internal_server_error, String.t()}}
+          | {:error,
+             {:forbidden
+              | :bad_request
+              | :not_found
+              | :method_not_allowed
+              | :conflict
+              | :internal_server_error, String.t()}}
   def update_grading_info(
         ids = %{submission_id: submission_id, question_id: question_id},
         attrs,
@@ -3305,7 +3360,8 @@ defmodule Cadet.Assessments do
          cr = %CourseRegistration{id: grader_id}
        )
        when is_ecto_id(submission_id) and is_ecto_id(question_id) do
-    attrs = Map.put(attrs, "grader_id", grader_id)
+    {ai_comments_params, grading_attrs} = Map.pop(attrs, "ai_comments")
+    grading_attrs = Map.put(grading_attrs, "grader_id", grader_id)
 
     answer_query =
       Answer
@@ -3319,7 +3375,7 @@ defmodule Cadet.Assessments do
 
     answer = Repo.one(answer_query)
 
-    is_own_submission = grader_id == answer.submission.student_id
+    is_own_submission = is_map(answer) and grader_id == answer.submission.student_id
 
     submission =
       Submission
@@ -3327,17 +3383,19 @@ defmodule Cadet.Assessments do
       |> preload([_, a], assessment: {a, :config})
       |> Repo.get(submission_id)
 
-    is_grading_auto_published = submission.assessment.config.is_grading_auto_published
+    is_grading_auto_published =
+      is_map(submission) and submission.assessment.config.is_grading_auto_published
 
     with {:answer_found?, true} <- {:answer_found?, is_map(answer)},
          {:status, true} <-
            {:status, answer.submission.status == :submitted or is_own_submission},
          {:valid, changeset = %Ecto.Changeset{valid?: true}} <-
-           {:valid, Answer.grading_changeset(answer, attrs)},
-         {:ok, _} <- Repo.update(changeset) do
+           {:valid, Answer.grading_changeset(answer, grading_attrs)},
+         {:ok, _} <-
+           save_grade_and_ai_comments(changeset, answer.id, ai_comments_params, cr.user_id) do
       update_xp_bonus(submission)
 
-      if is_grading_auto_published and is_fully_graded?(submission_id) do
+      if is_grading_auto_published and fully_graded?(submission_id) do
         publish_grading(submission_id, cr)
       end
 
@@ -3351,6 +3409,18 @@ defmodule Cadet.Assessments do
 
       {:status, _} ->
         {:error, {:method_not_allowed, "Submission is not submitted yet."}}
+
+      {:error, :ai_comment_not_found} ->
+        {:error, {:not_found, "AI comment not found for this answer"}}
+
+      {:error, :invalid_ai_comments} ->
+        {:error, {:bad_request, "Invalid AI comments payload"}}
+
+      {:error, :stale_ai_comments} ->
+        {:error, {:conflict, "AI comments have been regenerated. Please review them again."}}
+
+      {:error, :invalid_edits} ->
+        {:error, {:bad_request, "Invalid AI comment edits payload"}}
 
       {:error, _} ->
         {:error, {:internal_server_error, "Please try again later."}}
@@ -3367,6 +3437,22 @@ defmodule Cadet.Assessments do
 
   def force_regrade_submission(_, _) do
     {:error, {:forbidden, "User is not permitted to grade."}}
+  end
+
+  defp save_grade_and_ai_comments(changeset, _answer_id, nil, _user_id) do
+    Repo.update(changeset)
+  end
+
+  defp save_grade_and_ai_comments(changeset, answer_id, ai_comments_params, user_id) do
+    Repo.transaction(fn ->
+      with {:ok, updated_answer} <- Repo.update(changeset),
+           {:ok, _ai_comment} <-
+             AIComments.save_chosen_comments_in_tx(answer_id, ai_comments_params, user_id) do
+        updated_answer
+      else
+        {:error, reason} -> Repo.rollback(reason)
+      end
+    end)
   end
 
   defp do_force_regrade_submission(
@@ -3456,8 +3542,8 @@ defmodule Cadet.Assessments do
   end
 
   # Checks if an assessment is open and published.
-  @spec is_open?(Assessment.t()) :: boolean()
-  def is_open?(%Assessment{open_at: open_at, close_at: close_at, is_published: is_published}) do
+  @spec open?(Assessment.t()) :: boolean()
+  def open?(%Assessment{open_at: open_at, close_at: close_at, is_published: is_published}) do
     now = DateTime.utc_now()
 
     DateTime.compare(now, open_at) != :lt and DateTime.compare(now, close_at) == :lt and
@@ -3721,5 +3807,78 @@ defmodule Cadet.Assessments do
       )
 
     Repo.one(query)
+  end
+
+  def update_llm_usage_and_cost(assessment_id, usage) do
+    prompt = extract_val(usage, "prompt_tokens", :prompt_tokens, 0)
+    completion = extract_val(usage, "completion_tokens", :completion_tokens, 0)
+    details = extract_val(usage, "prompt_tokens_details", :prompt_tokens_details, %{})
+    cached = extract_val(details, "cached_tokens", :cached_tokens, 0)
+
+    # Fetch assessment (and course) to get cost rates
+    case Repo.get(Assessment, assessment_id) do
+      nil ->
+        Logger.error("Assessment not found when updating LLM usage and cost: #{assessment_id}")
+        {:error, :not_found}
+
+      assessment ->
+        assessment = Repo.preload(assessment, :course)
+        course_input_cost = assessment.course && assessment.course.llm_input_cost
+        course_output_cost = assessment.course && assessment.course.llm_output_cost
+
+        input_rate = resolve_cost_rate(course_input_cost, assessment.llm_input_cost, "3.20")
+        output_rate = resolve_cost_rate(course_output_cost, assessment.llm_output_cost, "12.80")
+
+        raw_cost = calculate_token_cost(prompt, completion, input_rate, output_rate)
+        new_cost = Decimal.round(raw_cost, 6, :half_up)
+
+        # Atomic database-level updates to prevent race conditions
+        # All increments happen in a single transaction at the database level
+        query =
+          from(a in Assessment,
+            where: a.id == ^assessment_id,
+            update: [
+              set: [
+                llm_total_input_tokens:
+                  fragment("COALESCE(llm_total_input_tokens, 0) + ?", ^prompt),
+                llm_total_output_tokens:
+                  fragment("COALESCE(llm_total_output_tokens, 0) + ?", ^completion),
+                llm_total_cached_tokens:
+                  fragment("COALESCE(llm_total_cached_tokens, 0) + ?", ^cached),
+                llm_total_cost: fragment("COALESCE(llm_total_cost, 0) + ?", ^new_cost)
+              ]
+            ]
+          )
+
+        Repo.update_all(query, [])
+        {:ok, nil}
+    end
+  end
+
+  defp extract_val(map, string_key, atom_key, default) do
+    Map.get(map, string_key) || Map.get(map, atom_key) || default
+  end
+
+  defp resolve_cost_rate(course_rate, assessment_rate, default_rate) do
+    if course_rate && Decimal.compare(course_rate, 0) != :lt do
+      course_rate
+    else
+      get_valid_rate(assessment_rate, default_rate)
+    end
+  end
+
+  defp get_valid_rate(rate, default_rate) do
+    if rate && Decimal.gt?(rate, 0) do
+      rate
+    else
+      Decimal.new(default_rate)
+    end
+  end
+
+  defp calculate_token_cost(prompt, completion, input_rate, output_rate) do
+    million = Decimal.new(1_000_000)
+    in_cost = Decimal.div(Decimal.mult(Decimal.new(prompt), input_rate), million)
+    out_cost = Decimal.div(Decimal.mult(Decimal.new(completion), output_rate), million)
+    Decimal.add(in_cost, out_cost)
   end
 end

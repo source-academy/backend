@@ -345,6 +345,7 @@ defmodule CadetWeb.AdminGradingController do
     response(400, "Invalid or missing parameter(s) or submission and/or question not found")
     response(401, "Unauthorised")
     response(403, "Forbidden")
+    response(409, "AI comments have been regenerated")
   end
 
   swagger_path :grading_summary do
@@ -602,6 +603,21 @@ defmodule CadetWeb.AdminGradingController do
                   adjustment(:integer, "Grade adjustment given")
                   xpAdjustment(:integer, "XP adjustment given")
                   comments(:string, "Comments given by grader")
+
+                  aiComments(
+                    Schema.new do
+                      properties do
+                        selectedIndices(Schema.array(:integer), "Selected AI comment indices")
+                        edits(:object, "Map of AI comment index to edited text")
+
+                        responseRevision(
+                          :string,
+                          "Revision of the reviewed response; a stale revision is rejected"
+                        )
+                      end
+                    end,
+                    "Optional AI comment selection and edits saved atomically with the grade"
+                  )
                 end
               end
             )

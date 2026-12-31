@@ -1,9 +1,11 @@
 defmodule CadetWeb.AdminGradingControllerTest do
   use CadetWeb.ConnCase
 
+  alias Cadet.{AIComments, Repo}
+  alias Cadet.AIComments.AIComment
   alias Cadet.Assessments.{Answer, Submission}
-  alias Cadet.Repo
   alias CadetWeb.AdminGradingController
+  alias Ecto.Changeset
 
   import Mock
 
@@ -466,6 +468,86 @@ defmodule CadetWeb.AdminGradingControllerTest do
       conn = get(conn, build_url(course_id, 1))
       assert response(conn, 400) == "Submission is not found."
     end
+
+    @tag authenticate: :staff
+    test "returns prompts when both mission and question prompts are present", %{conn: conn} do
+      %{course: course, mission: mission, questions: questions, submissions: [submission | _]} =
+        seed_db(conn)
+
+      course
+      |> Changeset.change(enable_llm_grading: true)
+      |> Repo.update!()
+
+      mission
+      |> Changeset.change(llm_assessment_prompt: "Mission-level prompt")
+      |> Repo.update!()
+
+      questions
+      |> Enum.filter(&(&1.type == :programming))
+      |> Enum.each(fn programming_question ->
+        programming_question
+        |> Changeset.change(
+          question: Map.put(programming_question.question, "llm_prompt", "Task-level prompt")
+        )
+        |> Repo.update!()
+      end)
+
+      res =
+        conn
+        |> get(build_url(course.id, submission.id))
+        |> json_response(200)
+
+      programming_answers =
+        Enum.filter(res["answers"], &(&1["question"]["type"] == "programming"))
+
+      assert Enum.all?(programming_answers, &(length(&1["prompts"]) == 2))
+    end
+
+    @tag authenticate: :staff
+    test "returns empty prompts when mission-level prompt is missing", %{conn: conn} do
+      %{course: course, questions: questions, submissions: [submission | _]} = seed_db(conn)
+
+      course
+      |> Changeset.change(enable_llm_grading: true)
+      |> Repo.update!()
+
+      programming_question = Enum.find(questions, &(&1.type == :programming))
+
+      programming_question
+      |> Changeset.change(
+        question: Map.put(programming_question.question, "llm_prompt", "Task-level prompt")
+      )
+      |> Repo.update!()
+
+      res =
+        conn
+        |> get(build_url(course.id, submission.id))
+        |> json_response(200)
+
+      programming_answer = Enum.find(res["answers"], &(&1["question"]["type"] == "programming"))
+      assert programming_answer["prompts"] == []
+    end
+
+    @tag authenticate: :staff
+    test "returns empty prompts when question-level prompt is missing", %{conn: conn} do
+      %{course: course, mission: mission, submissions: [submission | _]} = seed_db(conn)
+
+      course
+      |> Changeset.change(enable_llm_grading: true)
+      |> Repo.update!()
+
+      mission
+      |> Changeset.change(llm_assessment_prompt: "Mission-level prompt")
+      |> Repo.update!()
+
+      res =
+        conn
+        |> get(build_url(course.id, submission.id))
+        |> json_response(200)
+
+      programming_answer = Enum.find(res["answers"], &(&1["question"]["type"] == "programming"))
+      assert programming_answer["prompts"] == []
+    end
   end
 
   describe "POST /:submissionid/:questionid, staff" do
@@ -545,6 +627,96 @@ defmodule CadetWeb.AdminGradingControllerTest do
         })
 
       assert response(conn, 405) =~ "Submission is not submitted yet."
+    end
+
+    @tag authenticate: :staff
+    test "atomically saves grade and aiComments together", %{conn: conn} do
+      %{course: course, grader: grader, answer: answer, ai_comment: ai_comment} =
+        seed_answer_with_ai_comment(conn, "Suggestion A|||Suggestion B|||Suggestion C")
+
+      conn =
+        post(conn, build_url(course.id, answer.submission.id, answer.question.id), %{
+          "grading" => %{
+            "xpAdjustment" => -25,
+            "comments" => "Manual feedback",
+            "aiComments" => %{
+              "selectedIndices" => [0, 2],
+              "edits" => %{"2" => "Edited suggestion C"}
+            }
+          }
+        })
+
+      assert response(conn, 200) == "OK"
+
+      updated_answer = Repo.get(Answer, answer.id)
+      assert updated_answer.xp_adjustment == -25
+      assert updated_answer.comments == "Manual feedback"
+
+      updated_ai_comment = Repo.get(AIComment, ai_comment.id)
+      assert updated_ai_comment.selected_indices == [0, 2]
+      assert updated_ai_comment.finalized_by_id == grader.user_id
+
+      latest_version = AIComments.get_latest_version(ai_comment.id, 2)
+      assert latest_version.content == "Edited suggestion C"
+    end
+
+    @tag authenticate: :staff
+    test "rolls back grade update when aiComments payload is invalid", %{conn: conn} do
+      %{course: course, answer: answer, ai_comment: ai_comment} =
+        seed_answer_with_ai_comment(conn)
+
+      conn =
+        post_grading_update(conn, course, answer, %{
+          "xpAdjustment" => -25,
+          "comments" => "Should roll back",
+          "aiComments" => %{
+            "selectedIndices" => [0],
+            "edits" => %{"not_an_index" => "Bad edit"}
+          }
+        })
+
+      assert response(conn, 400) =~ "Invalid AI comment edits payload"
+      assert_answer_unchanged(answer)
+      assert Repo.get(AIComment, ai_comment.id).selected_indices == nil
+    end
+
+    @tag authenticate: :staff
+    test "rolls back grade update when answer has no ai_comment row", %{conn: conn} do
+      %{course: course, answers: [answer | _]} = seed_db(conn)
+
+      conn =
+        post_grading_update(conn, course, answer, %{
+          "xpAdjustment" => -25,
+          "comments" => "Should roll back",
+          "aiComments" => %{
+            "selectedIndices" => [0],
+            "edits" => %{}
+          }
+        })
+
+      assert response(conn, 404) =~ "AI comment not found"
+      assert_answer_unchanged(answer)
+    end
+
+    @tag authenticate: :staff
+    test "does not save aiComments when xpAdjustment is out of bounds", %{conn: conn} do
+      %{course: course, answer: answer, ai_comment: ai_comment} =
+        seed_answer_with_ai_comment(conn)
+
+      conn =
+        post_grading_update(conn, course, answer, %{
+          "xpAdjustment" => -9_999_999_999,
+          "aiComments" => %{
+            "selectedIndices" => [0],
+            "edits" => %{"0" => "Should not persist"}
+          }
+        })
+
+      assert response(conn, 400) ==
+               "xp_adjustment must make total be between 0 and question.max_xp"
+
+      assert Repo.get(AIComment, ai_comment.id).selected_indices == nil
+      assert AIComments.get_comment_versions(ai_comment.id) == []
     end
   end
 
@@ -1838,5 +2010,80 @@ defmodule CadetWeb.AdminGradingControllerTest do
       submissions: submissions,
       answers: answers
     }
+  end
+
+  describe "POST /:submissionid/:questionid, aiComments validation" do
+    for {label, params} <- [
+          {"an index past the last suggestion", %{"selectedIndices" => [2]}},
+          {"an index too large for the database", %{"selectedIndices" => [3_000_000_000]}},
+          {"an edit past the last suggestion",
+           %{"selectedIndices" => [0], "edits" => %{"2" => "Text"}}},
+          {"a blank edit", %{"selectedIndices" => [0], "edits" => %{"0" => " "}}}
+        ] do
+      @tag authenticate: :staff
+      test "rejects #{label} without saving the grade", %{conn: conn} do
+        %{course: course, answer: answer, ai_comment: ai_comment} =
+          seed_answer_with_ai_comment(conn)
+
+        conn =
+          post_grading_update(conn, course, answer, %{
+            "xpAdjustment" => -25,
+            "aiComments" => unquote(Macro.escape(params))
+          })
+
+        assert response(conn, 400) =~ "Invalid AI comment"
+        assert_answer_unchanged(answer)
+        assert AIComments.get_comment_versions(ai_comment.id) == []
+      end
+    end
+
+    @tag authenticate: :staff
+    test "rejects a selection made on a response that has been regenerated", %{conn: conn} do
+      %{course: course, answer: answer, ai_comment: ai_comment} =
+        seed_answer_with_ai_comment(conn)
+
+      params = %{
+        "xpAdjustment" => -25,
+        "aiComments" => %{
+          "selectedIndices" => [0],
+          "responseRevision" => AIComments.response_revision(ai_comment.response)
+        }
+      }
+
+      {:ok, _} = AIComments.replace_ai_comment(ai_comment.id, %{response: "Other"})
+      stale_conn = post_grading_update(conn, course, answer, params)
+
+      assert response(stale_conn, 409) =~ "regenerated"
+      assert_answer_unchanged(answer)
+
+      {:ok, _} = AIComments.replace_ai_comment(ai_comment.id, %{response: ai_comment.response})
+      assert conn |> post_grading_update(course, answer, params) |> response(200) == "OK"
+    end
+  end
+
+  defp seed_answer_with_ai_comment(conn, response \\ "Suggestion A|||Suggestion B") do
+    %{course: course, grader: grader, answers: [answer | _]} = seed_db(conn)
+
+    {:ok, ai_comment} =
+      AIComments.create_ai_comment(%{
+        answer_id: answer.id,
+        raw_prompt: "prompt",
+        answers_json: "[]",
+        response: response
+      })
+
+    %{course: course, grader: grader, answer: answer, ai_comment: ai_comment}
+  end
+
+  defp post_grading_update(conn, course, answer, grading_params) do
+    post(conn, build_url(course.id, answer.submission.id, answer.question.id), %{
+      "grading" => grading_params
+    })
+  end
+
+  defp assert_answer_unchanged(answer) do
+    reloaded = Repo.get(Answer, answer.id)
+    assert reloaded.xp_adjustment == answer.xp_adjustment
+    assert reloaded.comments == answer.comments
   end
 end

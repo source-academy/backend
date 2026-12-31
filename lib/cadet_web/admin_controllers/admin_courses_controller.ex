@@ -128,6 +128,13 @@ defmodule CadetWeb.AdminCoursesController do
             llmApiKey(:string, "OpenAI API key for this course")
             llmModel(:string, "LLM model for this course")
             llmApiUrl(:string, "LLM API URL for this course")
+
+            llmInputCost(:number, "LLM input token cost per 1M tokens in SGD", "x-nullable": true)
+
+            llmOutputCost(:number, "LLM output token cost per 1M tokens in SGD",
+              "x-nullable": true
+            )
+
             llmCourseLevelPrompt(:string, "LLM course level prompt")
             pixelbotRoutingPrompt(:string, "Routing prompt of Pixel")
             pixelbotAnswerPrompt(:string, "Answer prompt of Pixel")

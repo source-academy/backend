@@ -168,6 +168,53 @@ defmodule CadetWeb.AdminCoursesControllerTest do
 
       assert response(conn, 400) == "Invalid parameter(s)"
     end
+
+    @tag authenticate: :admin
+    test "persists, exposes, and clears course-level llmInputCost and llmOutputCost", %{
+      conn: conn
+    } do
+      course_id = conn.assigns[:course_id]
+
+      resp =
+        put(conn, build_url_course_config(course_id), %{
+          "llmInputCost" => 1.5,
+          "llmOutputCost" => 6.25
+        })
+
+      assert response(resp, 200) == "OK"
+
+      course = Repo.get!(Course, course_id)
+      assert Decimal.compare(course.llm_input_cost, Decimal.new("1.5")) == :eq
+      assert Decimal.compare(course.llm_output_cost, Decimal.new("6.25")) == :eq
+
+      config_resp = conn |> get("/v2/courses/#{course_id}/config") |> json_response(200)
+      assert config_resp["config"]["llmInputCost"] == 1.5
+      assert config_resp["config"]["llmOutputCost"] == 6.25
+
+      clear_resp =
+        put(conn, build_url_course_config(course_id), %{
+          "llmInputCost" => nil,
+          "llmOutputCost" => nil
+        })
+
+      assert response(clear_resp, 200) == "OK"
+
+      cleared_course = Repo.get!(Course, course_id)
+      assert is_nil(cleared_course.llm_input_cost)
+      assert is_nil(cleared_course.llm_output_cost)
+    end
+
+    @tag authenticate: :admin
+    test "rejects negative llmInputCost or llmOutputCost", %{conn: conn} do
+      course_id = conn.assigns[:course_id]
+
+      resp =
+        put(conn, build_url_course_config(course_id), %{
+          "llmInputCost" => -1.0
+        })
+
+      assert response(resp, 400) == "Invalid parameter(s)"
+    end
   end
 
   describe "PUT /v2/courses/{course_id}/admin/config with a language configuration" do
